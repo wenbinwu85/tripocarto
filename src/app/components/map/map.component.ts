@@ -1254,7 +1254,7 @@ export class MapComponent implements OnInit, OnDestroy {
         ${weatherHtml}
         <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-900/8">
           <span class="font-mono text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full ${statusClasses}">${statusLabel}</span>
-          <a href="/trip/${safeTripId}" class="js-view-trip-link text-xs text-slate-900 hover:text-[#d95d39] font-semibold flex items-center gap-0.5 transition-colors">
+          <a href="trip/${safeTripId}" class="js-view-trip-link text-xs text-slate-900 hover:text-[#d95d39] font-semibold flex items-center gap-0.5 transition-colors">
             ${viewTripLabel} <span class="material-icons" style="font-size: 14px;">arrow_forward</span>
           </a>
         </div>
