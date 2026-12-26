@@ -110,6 +110,9 @@ type DetailTab =
   | 'links'
   | 'photos';
 
+const STOP_FOCUS_ZOOM = 13;
+const VENUE_FOCUS_ZOOM = 14;
+
 @Component({
   selector: 'app-trip-details',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -138,7 +141,7 @@ type DetailTab =
         <!-- Full-Bleed Vector Map -->
         <div class="absolute inset-0 z-0">
           <app-map
-            [trips]="[currentTrip]"
+            [trips]="mapTrips()"
             [focusedTripId]="currentTrip.id"
             [fitPadding]="mapFitPadding()"
             [focusedCoordinate]="focusedStopCoordinate()"
@@ -1197,7 +1200,7 @@ type DetailTab =
                                     @if (activity.lat !== undefined && activity.lng !== undefined) {
                                       <button
                                         type="button"
-                                        (click)="focusCoordinateOnMap(activity.lat, activity.lng, 14)"
+                                        (click)="focusCoordinateOnMap(activity.lat, activity.lng)"
                                         [title]="i18n.t('itinerary.focusVenueTitle', {name: activity.placeName || activity.title})"
                                         class="mt-1.5 mr-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-teal-600/20 bg-teal-500/8 px-2.5 py-1 text-[10px] font-medium text-teal-800 transition-colors hover:bg-teal-600/15 lg:mt-1 lg:min-h-0 lg:px-2 lg:py-0.5"
                                       >
@@ -1209,6 +1212,7 @@ type DetailTab =
                                       <button
                                         type="button"
                                         (click)="focusStopOnMap(linkedLoc)"
+                                        [title]="i18n.t('details.focusStopTitle', {name: linkedLoc.name})"
                                         class="mt-1.5 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-slate-700 shadow-sm ring-1 ring-slate-900/8 transition-colors hover:text-[#d95d39] lg:mt-1 lg:min-h-0 lg:px-2 lg:py-0.5"
                                       >
                                         <mat-icon class="h-[11px] w-[11px] text-[11px] text-[#d95d39]">place</mat-icon>
@@ -2936,6 +2940,11 @@ export class TripDetailsComponent implements OnDestroy {
     return tripId ? this.tripService.getTrip(tripId) : undefined;
   });
 
+  readonly mapTrips = computed<Trip[]>(() => {
+    const current = this.trip();
+    return current ? [current] : [];
+  });
+
   readonly sortedLocations = computed(() => {
     const locs = this.trip()?.locations ?? [];
     return [...locs].sort((a, b) => a.order - b.order);
@@ -3529,16 +3538,7 @@ export class TripDetailsComponent implements OnDestroy {
   }
 
   protected focusStopOnMap(loc: Location): void {
-    if (this.viewportWidth() < 1024) {
-      this.isDossierCollapsed.set(true);
-      this.isTabsExpanded.set(false);
-    }
-    this.stopFocusSeq += 1;
-    this.focusedStopCoordinate.set({
-      lat: loc.lat,
-      lng: loc.lng,
-      seq: this.stopFocusSeq,
-    });
+    this.focusCoordinateOnMap(loc.lat, loc.lng, STOP_FOCUS_ZOOM);
   }
 
   protected getTransportIcon(mode: TransportMode): string {
@@ -3714,7 +3714,11 @@ export class TripDetailsComponent implements OnDestroy {
     }
   }
 
-  protected focusCoordinateOnMap(lat: number, lng: number, zoom = 14): void {
+  protected focusCoordinateOnMap(
+    lat: number,
+    lng: number,
+    zoom = VENUE_FOCUS_ZOOM,
+  ): void {
     if (this.viewportWidth() < 1024) {
       this.isDossierCollapsed.set(true);
       this.isTabsExpanded.set(false);

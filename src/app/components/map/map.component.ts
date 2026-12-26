@@ -92,6 +92,7 @@ const COUNTRIES_OUTLINE_LAYER_ID = 'tripocarto-countries-outline';
 const MAPLIBRE_CSS_LINK_ID = 'maplibre-gl-css';
 const MAX_UNCACHED_LEGS_PER_SYNC = 6;
 const GEODESIC_THRESHOLD_KM = 200;
+export const DEFAULT_STOP_FOCUS_ZOOM = 13;
 
 const ESRI_ATTRIBUTION =
   'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, USGS, &copy; OpenStreetMap contributors';
@@ -413,6 +414,16 @@ export class MapComponent implements OnInit, OnDestroy {
   private lastShowActivityPins = false;
   private lastLocale = this.i18n.locale();
   private lastTempUnit = this.units.temperatureUnit();
+  private hasInitializedFocus = false;
+  private lastFocusedTripId: string | null = null;
+  private lastFitPadding: MapFitPadding | null = null;
+  private lastLocationsSignature = '';
+  private isCoordinateFocused = false;
+  private lastFocusedCoord: {
+    lat: number;
+    lng: number;
+    targetZoom: number;
+  } | null = null;
 
   constructor() {
     effect(() => {
@@ -450,24 +461,79 @@ export class MapComponent implements OnInit, OnDestroy {
         return;
       }
 
-      if (
+      const dataChanged =
         this.lastTripsRef !== currentTrips ||
-        this.lastBucketListsRef !== currentBucketLists ||
-        this.lastShowActivityPins !== showPins
-      ) {
+        this.lastBucketListsRef !== currentBucketLists;
+      const showPinsChanged = this.lastShowActivityPins !== showPins;
+      const focusIdChanged =
+        !this.hasInitializedFocus || this.lastFocusedTripId !== focusId;
+      const paddingChanged =
+        !this.lastFitPadding ||
+        this.lastFitPadding.topLeft[0] !== padding.topLeft[0] ||
+        this.lastFitPadding.topLeft[1] !== padding.topLeft[1] ||
+        this.lastFitPadding.bottomRight[0] !== padding.bottomRight[0] ||
+        this.lastFitPadding.bottomRight[1] !== padding.bottomRight[1];
+
+      if (dataChanged || showPinsChanged) {
         this.renderMarkers(currentTrips, currentBucketLists);
         this.lastTripsRef = currentTrips;
         this.lastBucketListsRef = currentBucketLists;
         this.lastShowActivityPins = showPins;
       }
 
-      if (this.activeItineraryDayId()) {
+      const locationsSignature = dataChanged
+        ? this.buildLocationsSignature(currentTrips, currentBucketLists)
+        : this.lastLocationsSignature;
+      const locationsChanged =
+        !this.hasInitializedFocus ||
+        locationsSignature !== this.lastLocationsSignature;
+      const firstRun = !this.hasInitializedFocus;
+
+      this.lastFocusedTripId = focusId;
+      this.lastFitPadding = padding;
+      this.lastLocationsSignature = locationsSignature;
+      this.hasInitializedFocus = true;
+
+      if (focusIdChanged || (locationsChanged && !firstRun)) {
+        this.isCoordinateFocused = false;
+        this.lastFocusedCoord = null;
+      }
+
+      if (this.activeItineraryDayId() || this.isCoordinateFocused) {
         this.syncRouteLayers();
         this.syncActivityConnectorLayers();
         this.applyMarkerFocusStyles(focusId);
         this.applyActivityMarkerStyles();
-      } else {
+        if (this.isCoordinateFocused && paddingChanged) {
+          if (this.lastFocusedCoord) {
+            this.map.easeTo({
+              center: [this.lastFocusedCoord.lng, this.lastFocusedCoord.lat],
+              zoom: Math.max(
+                this.map.getZoom(),
+                this.lastFocusedCoord.targetZoom,
+              ),
+              padding: this.clampPadding(padding),
+              duration: 300,
+            });
+          } else {
+            this.map.easeTo({
+              padding: this.clampPadding(padding),
+              duration: 300,
+            });
+          }
+        }
+      } else if (
+        firstRun ||
+        focusIdChanged ||
+        locationsChanged ||
+        paddingChanged
+      ) {
         this.updateFocus(focusId, padding);
+      } else {
+        this.syncRouteLayers();
+        this.syncActivityConnectorLayers();
+        this.applyMarkerFocusStyles(focusId);
+        this.applyActivityMarkerStyles();
       }
     });
 
@@ -483,6 +549,8 @@ export class MapComponent implements OnInit, OnDestroy {
       if (dayId !== this.lastActiveDayId) {
         const hadPrev = this.lastActiveDayId !== null;
         this.lastActiveDayId = dayId;
+        this.isCoordinateFocused = false;
+        this.lastFocusedCoord = null;
         if (dayId) {
           this.fitToActiveDay(dayId);
         } else if (hadPrev) {
@@ -545,9 +613,16 @@ export class MapComponent implements OnInit, OnDestroy {
         return;
       }
       this.lastCoordinateSeq = coord.seq;
+      const targetZoom = coord.zoom ?? DEFAULT_STOP_FOCUS_ZOOM;
+      this.isCoordinateFocused = true;
+      this.lastFocusedCoord = {
+        lat: coord.lat,
+        lng: coord.lng,
+        targetZoom,
+      };
       this.map.flyTo({
         center: [coord.lng, coord.lat],
-        zoom: coord.zoom ?? Math.max(this.map.getZoom(), 9),
+        zoom: Math.max(this.map.getZoom(), targetZoom),
         duration: 700,
         padding: this.clampPadding(this.fitPadding()),
       });
@@ -596,14 +671,18 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   protected zoomIn(): void {
+    this.lastFocusedCoord = null;
     this.map?.zoomIn({duration: 240});
   }
 
   protected zoomOut(): void {
+    this.lastFocusedCoord = null;
     this.map?.zoomOut({duration: 240});
   }
 
   protected recenterView(): void {
+    this.isCoordinateFocused = false;
+    this.lastFocusedCoord = null;
     this.updateFocus(this.focusedTripId(), this.fitPadding());
   }
 
@@ -693,7 +772,7 @@ export class MapComponent implements OnInit, OnDestroy {
       center: [0, 20],
       zoom: 1.8,
       minZoom: 1,
-      maxZoom: 18,
+      maxZoom: 22,
       pixelRatio: Math.max(window.devicePixelRatio || 1, 2),
       renderWorldCopies: true,
       dragRotate: false,
@@ -726,14 +805,24 @@ export class MapComponent implements OnInit, OnDestroy {
       this.pointerCoords.set(null);
     });
 
-    map.on('move', () => {
-      const center = map.getCenter();
-      this.centerCoords.set({lat: center.lat, lng: center.lng});
+    map.on('movestart', (e: MapLibreGL.MapMovementEvent) => {
+      if (e.originalEvent) {
+        this.lastFocusedCoord = null;
+      }
     });
 
-    map.on('zoom', () => {
+    const syncCenter = () => {
+      const center = map.getCenter();
+      this.centerCoords.set({lat: center.lat, lng: center.lng});
+    };
+    const syncZoom = () => {
       this.currentZoom.set(map.getZoom());
-    });
+    };
+
+    map.on('move', syncCenter);
+    map.on('moveend', syncCenter);
+    map.on('zoom', syncZoom);
+    map.on('zoomend', syncZoom);
 
     map.on('click', (e: MapLibreGL.MapMouseEvent) => {
       const target = e.originalEvent.target as HTMLElement | null;
@@ -1260,6 +1349,7 @@ export class MapComponent implements OnInit, OnDestroy {
 
     map.fitBounds(bounds, {
       padding: this.clampPadding(this.fitPadding()),
+      absolutePadding: true,
       maxZoom: 13,
       duration: 650,
     });
@@ -1667,6 +1757,31 @@ export class MapComponent implements OnInit, OnDestroy {
     }
   }
 
+  private buildLocationsSignature(
+    trips: Trip[],
+    bucketLists: BucketList[],
+  ): string {
+    const tripPart = trips
+      .map(
+        trip =>
+          `${trip.id}:` +
+          trip.locations
+            .map(loc => `${loc.id}@${loc.lat},${loc.lng}#${loc.order}`)
+            .join(';'),
+      )
+      .join('|');
+    const bucketPart = bucketLists
+      .map(
+        list =>
+          `${list.id}:` +
+          list.items
+            .map(item => `${item.id}@${item.lat},${item.lng}`)
+            .join(';'),
+      )
+      .join('|');
+    return `${tripPart}||${bucketPart}`;
+  }
+
   private updateFocus(focusId: string | null, padding: MapFitPadding): void {
     const map = this.map;
     const maplibregl = this.maplibregl;
@@ -1696,6 +1811,7 @@ export class MapComponent implements OnInit, OnDestroy {
       const bounds = focusId && hasFocused ? focusedBounds : allBounds;
       map.fitBounds(bounds, {
         padding: this.clampPadding(padding),
+        absolutePadding: true,
         maxZoom: focusId ? 10 : 6,
         duration: 600,
       });
@@ -1703,6 +1819,7 @@ export class MapComponent implements OnInit, OnDestroy {
       map.easeTo({
         center: [0, 20],
         zoom: 1.8,
+        padding: this.clampPadding(padding),
         duration: 600,
       });
     }
