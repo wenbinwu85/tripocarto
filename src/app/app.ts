@@ -2,10 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  PLATFORM_ID,
+  computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
+import {isPlatformBrowser} from '@angular/common';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NavigationEnd, Router, RouterOutlet} from '@angular/router';
 import {MatIconModule} from '@angular/material/icon';
@@ -23,12 +26,12 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
     '(document:keydown)': 'onGlobalKeydown($event)',
   },
   template: `
-    <div class="relative flex min-h-screen flex-col">
+    <div class="relative flex min-h-dvh flex-col">
       <!-- Floating Command Island (Dashboard only) -->
       @if (isDashboard()) {
         <div
-          class="fixed top-4 right-4 z-50 flex flex-col items-end gap-2"
-          [class]="isNavExpanded() ? 'left-4 md:left-auto' : ''"
+          class="fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-3 z-50 flex flex-col items-end gap-2 md:top-4 md:right-4"
+          [class]="isNavExpanded() ? 'left-3 md:left-auto' : ''"
         >
           @if (isNavExpanded()) {
             <nav
@@ -38,7 +41,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
               <!-- Search with / shortcut -->
               <div class="relative w-full transition-all md:w-52 md:focus-within:w-64">
                 <mat-icon
-                  class="pointer-events-none absolute top-1/2 left-2.5 h-[16px] w-[16px] -translate-y-1/2 text-[16px] text-slate-400"
+                  class="pointer-events-none absolute top-1/2 left-3 h-[16px] w-[16px] -translate-y-1/2 text-[16px] text-slate-400 md:left-2.5"
                 >
                   search
                 </mat-icon>
@@ -49,16 +52,18 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                   [placeholder]="i18n.t('nav.searchPlaceholder')"
                   [value]="tripService.searchQuery()"
                   (input)="onSearchInput($event)"
-                  class="w-full rounded-full border border-slate-900/10 bg-white/75 py-1.5 pr-8 pl-8 text-xs font-medium text-slate-800 placeholder:text-slate-400 transition-all focus:border-slate-900/30 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/25"
+                  class="min-h-10 w-full rounded-full border border-slate-900/10 bg-white/75 py-2 pr-10 pl-9 text-xs font-medium text-slate-800 placeholder:text-slate-400 transition-all focus:border-slate-900/30 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/25 md:min-h-0 md:py-1.5 md:pr-8 md:pl-8"
                 />
                 @if (tripService.searchQuery()) {
                   <button
                     type="button"
                     (click)="tripService.searchQuery.set('')"
-                    class="absolute top-1/2 right-2 flex h-4 w-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-slate-200/80 text-slate-600 transition-colors hover:bg-slate-300"
+                    class="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-200/80 md:right-1.5 md:h-5 md:w-5"
                     [attr.aria-label]="i18n.t('nav.clearSearch')"
                   >
-                    <mat-icon class="h-[12px] w-[12px] text-[12px]">close</mat-icon>
+                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200/80 md:h-4 md:w-4">
+                      <mat-icon class="h-[12px] w-[12px] text-[12px]">close</mat-icon>
+                    </span>
                   </button>
                 } @else {
                   <kbd
@@ -78,7 +83,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                 <button
                   type="button"
                   (click)="tripService.filterStatus.set('all')"
-                  class="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:min-h-0 md:px-2.5 md:py-1"
                   [class]="
                     tripService.filterStatus() === 'all'
                       ? 'bg-slate-900 text-[#fcfbf8] shadow-sm'
@@ -90,7 +95,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                 <button
                   type="button"
                   (click)="tripService.filterStatus.set('planned')"
-                  class="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:min-h-0 md:px-2.5 md:py-1"
                   [class]="
                     tripService.filterStatus() === 'planned'
                       ? 'bg-[#d95d39] text-white shadow-sm'
@@ -102,7 +107,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                 <button
                   type="button"
                   (click)="tripService.filterStatus.set('past')"
-                  class="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                  class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors md:min-h-0 md:px-2.5 md:py-1"
                   [class]="
                     tripService.filterStatus() === 'past'
                       ? 'bg-slate-700 text-white shadow-sm'
@@ -121,7 +126,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                     !tripService.showBucketListOnMap()
                   )
                 "
-                class="flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                class="flex min-h-9 cursor-pointer items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors md:min-h-0 md:px-2.5 md:py-1"
                 [class]="
                   tripService.showBucketListOnMap()
                     ? 'border-[#d95d39]/25 bg-[#d95d39]/12 text-[#b84323]'
@@ -148,7 +153,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                     !tripService.showCountriesOnMap()
                   )
                 "
-                class="flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                class="flex min-h-9 cursor-pointer items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors md:min-h-0 md:px-2.5 md:py-1"
                 [class]="
                   tripService.showCountriesOnMap()
                     ? 'border-teal-600/30 bg-teal-600/12 text-teal-800'
@@ -170,7 +175,7 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
                 <button
                   type="button"
                   (click)="isNavExpanded.set(false)"
-                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-800"
+                  class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-800 md:h-8 md:w-8"
                   [title]="i18n.t('nav.collapseBarTitle')"
                   [attr.aria-label]="i18n.t('nav.collapseBarAria')"
                 >
@@ -179,17 +184,29 @@ import {ToastBarComponent} from './components/toast-bar/toast-bar.component';
               </div>
             </nav>
           } @else {
-            <button
-              type="button"
-              (click)="isNavExpanded.set(true)"
-              class="hud-glass group flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-all hover:bg-white hover:text-slate-950"
-              [title]="i18n.t('nav.expandBarTitle')"
-              [attr.aria-label]="i18n.t('nav.expandBarAria')"
-            >
-              <mat-icon class="h-[20px] w-[20px] text-[20px] transition-transform group-hover:scale-110">
-                tune
-              </mat-icon>
-            </button>
+            <div class="hud-glass flex items-center gap-1 rounded-full p-1 md:gap-0 md:p-0">
+              <div class="flex items-center md:hidden">
+                <app-header-actions />
+              </div>
+              <div class="mx-0.5 h-5 w-px bg-slate-900/10 md:hidden"></div>
+              <button
+                type="button"
+                (click)="isNavExpanded.set(true)"
+                class="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-all hover:bg-white hover:text-slate-950 active:scale-95 md:h-11 md:w-11"
+                [title]="i18n.t('nav.expandBarTitle')"
+                [attr.aria-label]="i18n.t('nav.expandBarAria')"
+              >
+                <mat-icon class="h-[20px] w-[20px] text-[20px] transition-transform group-hover:scale-110">
+                  tune
+                </mat-icon>
+                @if (hasActiveFilters()) {
+                  <span
+                    class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#d95d39] ring-2 ring-white"
+                    aria-hidden="true"
+                  ></span>
+                }
+              </button>
+            </div>
           }
         </div>
       }
@@ -207,12 +224,22 @@ export class App {
   readonly tripService = inject(TripService);
   readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly searchInput =
     viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
-  readonly isNavExpanded = signal(true);
+  readonly isNavExpanded = signal(
+    this.isBrowser ? window.innerWidth >= 768 : true,
+  );
   readonly isDashboard = signal(this.isRootPath(this.router.url));
+  readonly hasActiveFilters = computed(
+    () =>
+      Boolean(this.tripService.searchQuery().trim()) ||
+      this.tripService.filterStatus() !== 'all' ||
+      !this.tripService.showBucketListOnMap() ||
+      this.tripService.showCountriesOnMap(),
+  );
 
   constructor() {
     this.router.events

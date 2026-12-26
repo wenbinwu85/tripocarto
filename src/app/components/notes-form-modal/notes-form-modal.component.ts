@@ -27,7 +27,7 @@ import {TripService} from '../../services/trip.service';
   },
   template: `
     <div
-      class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      class="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="notes-modal-title"
@@ -40,7 +40,7 @@ import {TripService} from '../../services/trip.service';
       ></button>
 
       <div
-        class="hud-glass-elevated hud-enter relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[24px]"
+        class="hud-glass-elevated hud-sheet-enter sm:hud-enter relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] rounded-b-none sm:max-w-2xl sm:rounded-[24px]"
       >
         <div class="flex items-center justify-between border-b border-slate-900/8 bg-[#f3f0ea]/60 px-6 py-4">
           <div class="flex items-center gap-4">
@@ -56,7 +56,7 @@ import {TripService} from '../../services/trip.service';
                     ? 'bg-slate-900 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-900'
                 "
-                class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-all"
+                class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all"
               >
                 {{ i18n.t('notesModal.editTab') }}
               </button>
@@ -68,7 +68,7 @@ import {TripService} from '../../services/trip.service';
                     ? 'bg-slate-900 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-900'
                 "
-                class="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-all"
+                class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all"
               >
                 {{ i18n.t('notesModal.previewTab') }}
               </button>
@@ -78,13 +78,13 @@ import {TripService} from '../../services/trip.service';
             type="button"
             (click)="closeModal.emit()"
             [attr.aria-label]="i18n.t('common.close')"
-            class="rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
+            class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
           >
             <mat-icon class="flex h-5 w-5 items-center justify-center text-xl">close</mat-icon>
           </button>
         </div>
 
-        <div class="custom-scrollbar h-[400px] overflow-y-auto p-6">
+        <div class="custom-scrollbar min-h-[260px] flex-1 overflow-y-auto p-6 sm:h-[400px] sm:flex-none">
           <form
             id="notes-form"
             [formGroup]="notesForm"
@@ -128,7 +128,7 @@ import {TripService} from '../../services/trip.service';
           </form>
         </div>
 
-        <div class="flex items-center justify-between gap-3 border-t border-slate-900/8 bg-[#f3f0ea]/50 px-6 py-4">
+        <div class="flex items-center justify-between gap-3 border-t border-slate-900/8 bg-[#f3f0ea]/50 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
           <span class="font-mono text-[11px] text-slate-500">
             {{ i18n.t('notesModal.charCount', {count: notesText().length}) }}
           </span>
@@ -136,7 +136,7 @@ import {TripService} from '../../services/trip.service';
             <button
               type="button"
               (click)="closeModal.emit()"
-              class="cursor-pointer rounded-full px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900"
+              class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900 sm:min-h-10 sm:py-2"
             >
               {{ i18n.t('common.cancel') }}
             </button>
@@ -144,7 +144,7 @@ import {TripService} from '../../services/trip.service';
               type="submit"
               form="notes-form"
               [disabled]="notesForm.invalid"
-              class="cursor-pointer rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] disabled:cursor-not-allowed disabled:opacity-50"
+              class="min-h-11 cursor-pointer rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:py-2"
             >
               {{ i18n.t('notesModal.saveButton') }}
             </button>

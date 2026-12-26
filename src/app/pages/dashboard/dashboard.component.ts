@@ -62,7 +62,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
     '(window:resize)': 'onWindowResize()',
   },
   template: `
-    <div class="relative h-screen w-full overflow-hidden">
+    <div class="relative h-dvh w-full overflow-hidden">
       <!-- Full-Bleed Vector Map -->
       <div class="absolute inset-0 z-0">
         <app-map
@@ -83,7 +83,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
         <button
           type="button"
           (click)="isSidebarCollapsed.set(false)"
-          class="hud-glass hud-enter fixed top-[158px] left-4 z-20 flex cursor-pointer items-center gap-2.5 rounded-full py-2 pr-3 pl-3.5 text-slate-900 transition-all hover:bg-white md:top-4"
+          class="hud-glass hud-enter fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-3 z-30 flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full py-2 pr-3 pl-3.5 text-slate-900 transition-all hover:bg-white active:scale-95 md:top-4 md:bottom-auto md:left-4 md:min-h-0"
           [attr.aria-label]="i18n.t('dashboard.showSidebar')"
         >
           <mat-icon class="h-[18px] w-[18px] text-[18px] text-[#d95d39]">explore</mat-icon>
@@ -95,14 +95,31 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
         </button>
       }
 
-      <!-- Unified Floating Atlas Rail -->
+      <!-- Unified Floating Atlas Rail (Mobile Bottom Sheet / Desktop Left Rail) -->
       @if (!isSidebarCollapsed()) {
         <aside
           [attr.aria-label]="i18n.t('dashboard.railAria')"
-          class="hud-glass hud-enter fixed top-[158px] right-4 bottom-4 left-4 z-20 flex flex-col overflow-hidden rounded-[24px] sm:right-auto sm:w-[376px] md:top-4"
+          class="hud-glass hud-sheet-enter md:hud-enter fixed inset-x-0 top-auto bottom-0 z-30 flex flex-col overflow-hidden rounded-t-[24px] rounded-b-none pb-[env(safe-area-inset-bottom)] transition-[height] duration-200 ease-out md:inset-x-auto md:top-4 md:right-auto md:bottom-4 md:left-4 md:h-auto md:w-[376px] md:rounded-[24px] md:pb-0"
+          [class]="mobileSheetHeight() === 'full' ? 'h-[85dvh]' : 'h-[56dvh]'"
         >
+          <!-- Mobile Bottom-Sheet Grabber -->
+          <button
+            type="button"
+            (click)="toggleMobileSheetHeight()"
+            (touchstart)="onSheetTouchStart($event)"
+            (touchend)="onSheetTouchEnd($event)"
+            [attr.aria-label]="
+              mobileSheetHeight() === 'full'
+                ? i18n.t('dashboard.hideSidebar')
+                : i18n.t('dashboard.showSidebar')
+            "
+            class="flex w-full shrink-0 cursor-pointer items-center justify-center py-2.5 md:hidden"
+          >
+            <span class="h-1.5 w-10 rounded-full bg-slate-900/20"></span>
+          </button>
+
           <!-- Rail Header -->
-          <div class="flex shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-3.5">
+          <div class="flex shrink-0 items-center justify-between gap-2 px-5 pt-1 pb-3.5 md:pt-4">
             <div class="flex items-center gap-2.5">
               <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-[#fcfbf8] shadow-sm">
                 <mat-icon class="h-[18px] w-[18px] text-[18px]">explore</mat-icon>
@@ -121,7 +138,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
               <button
                 type="button"
                 (click)="showAddModal.set(true)"
-                class="flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39]"
+                class="flex min-h-10 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] active:scale-95 md:min-h-0 md:px-3 md:py-1.5"
                 [attr.aria-label]="i18n.t('dashboard.newTripAria')"
               >
                 <mat-icon class="h-[15px] w-[15px] text-[15px]">add</mat-icon>
@@ -130,18 +147,19 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
               <button
                 type="button"
                 (click)="isSidebarCollapsed.set(true)"
-                class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-900"
+                class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-900 active:scale-95 md:h-8 md:w-8"
                 [title]="i18n.t('dashboard.hideSidebarTitle')"
                 [attr.aria-label]="i18n.t('dashboard.hideSidebar')"
               >
-                <mat-icon class="h-[18px] w-[18px] text-[18px]">chevron_left</mat-icon>
+                <mat-icon class="h-[20px] w-[20px] text-[20px] md:hidden">expand_more</mat-icon>
+                <mat-icon class="hidden h-[18px] w-[18px] text-[18px] md:inline-flex">chevron_left</mat-icon>
               </button>
             </div>
           </div>
 
           <!-- Compact 4-Metric Telemetry Bar -->
           <div class="grid shrink-0 grid-cols-4 border-y border-slate-900/8 bg-[#f3f0ea]/55 px-3 py-2.5 text-center">
-            <div class="flex flex-col border-r border-slate-900/8">
+            <div class="flex flex-col justify-center border-r border-slate-900/8">
               <span class="font-mono text-sm font-semibold tabular-nums text-slate-900">
                 {{ tripService.pastTrips().length }}
               </span>
@@ -149,7 +167,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                 {{ i18n.t('dashboard.metricPast') }}
               </span>
             </div>
-            <div class="flex flex-col border-r border-slate-900/8">
+            <div class="flex flex-col justify-center border-r border-slate-900/8">
               <span class="font-mono text-sm font-semibold tabular-nums text-[#d95d39]">
                 {{ tripService.plannedTrips().length }}
               </span>
@@ -157,7 +175,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                 {{ i18n.t('dashboard.metricPlanned') }}
               </span>
             </div>
-            <div class="flex flex-col border-r border-slate-900/8">
+            <div class="flex flex-col justify-center border-r border-slate-900/8">
               <span class="font-mono text-sm font-semibold tabular-nums text-slate-900">
                 {{ tripService.totalBucketListItems() }}
               </span>
@@ -172,7 +190,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                   !tripService.showCountriesOnMap()
                 )
               "
-              class="flex cursor-pointer flex-col rounded-lg transition-colors hover:bg-teal-500/8"
+              class="flex min-h-10 cursor-pointer flex-col items-center justify-center rounded-lg transition-colors hover:bg-teal-500/8"
               [class]="
                 tripService.showCountriesOnMap()
                   ? 'bg-teal-500/10 text-teal-800'
@@ -216,7 +234,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                 role="tab"
                 [attr.aria-selected]="activeSection() === 'journeys'"
                 (click)="activeSection.set('journeys')"
-                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-semibold transition-all"
+                class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
                 [class]="
                   activeSection() === 'journeys'
                     ? 'bg-white text-slate-900 shadow-sm'
@@ -240,7 +258,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                 role="tab"
                 [attr.aria-selected]="activeSection() === 'bucket'"
                 (click)="activeSection.set('bucket')"
-                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-semibold transition-all"
+                class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
                 [class]="
                   activeSection() === 'bucket'
                     ? 'bg-white text-slate-900 shadow-sm'
@@ -264,7 +282,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                 role="tab"
                 [attr.aria-selected]="activeSection() === 'calendar'"
                 (click)="activeSection.set('calendar')"
-                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-semibold transition-all"
+                class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
                 [class]="
                   activeSection() === 'calendar'
                     ? 'bg-white text-slate-900 shadow-sm'
@@ -288,7 +306,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                     [attr.aria-label]="i18n.t('dashboard.sortAria')"
                     [ngModel]="tripService.sortBy()"
                     (ngModelChange)="onSortChange($event)"
-                    class="cursor-pointer rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-slate-700 focus:border-[#d95d39] focus:outline-none"
+                    class="min-h-9 cursor-pointer rounded-full border border-slate-900/10 bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-slate-700 focus:border-[#d95d39] focus:outline-none md:min-h-0 md:px-2.5 md:py-1"
                   >
                     <option value="soonest">{{ i18n.t('dashboard.sortSoonest') }}</option>
                     <option value="updated">{{ i18n.t('dashboard.sortUpdated') }}</option>
@@ -383,11 +401,11 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                       </a>
 
                       <!-- Quick Management Actions Bar -->
-                      <div class="flex items-center justify-end gap-1 border-t border-slate-900/6 bg-[#f6f4ef]/45 px-3 py-1.5 pl-5 opacity-75 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                      <div class="flex items-center justify-end gap-1 border-t border-slate-900/6 bg-[#f6f4ef]/45 px-3 py-1.5 pl-5 opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-75">
                         <button
                           type="button"
                           (click)="tripService.toggleTripStatus(trip.id)"
-                          class="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-950"
+                          class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-950 md:min-h-0 md:px-2 md:py-0.5"
                           [title]="
                             trip.status === 'planned'
                               ? i18n.t('dashboard.markPastTitle')
@@ -408,20 +426,20 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                         <button
                           type="button"
                           (click)="duplicateTrip(trip.id)"
-                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-white hover:text-slate-950"
+                          class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-white hover:text-slate-950 md:h-7 md:w-7"
                           [title]="i18n.t('dashboard.duplicateTripTitle')"
                           [attr.aria-label]="i18n.t('dashboard.duplicateTripAria', {name: trip.name})"
                         >
-                          <mat-icon class="h-[14px] w-[14px] text-[14px]">content_copy</mat-icon>
+                          <mat-icon class="h-[15px] w-[15px] text-[15px] md:h-[14px] md:w-[14px] md:text-[14px]">content_copy</mat-icon>
                         </button>
                         <button
                           type="button"
                           (click)="tripService.deleteTrip(trip.id)"
-                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                          class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-600 md:h-7 md:w-7"
                           [title]="i18n.t('dashboard.deleteTripTitle')"
                           [attr.aria-label]="i18n.t('dashboard.deleteTripAria', {name: trip.name})"
                         >
-                          <mat-icon class="h-[14px] w-[14px] text-[14px]">delete</mat-icon>
+                          <mat-icon class="h-[15px] w-[15px] text-[15px] md:h-[14px] md:w-[14px] md:text-[14px]">delete</mat-icon>
                         </button>
                       </div>
                     </div>
@@ -450,7 +468,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                     <button
                       type="button"
                       (click)="openBucketListModal()"
-                      class="flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39]"
+                      class="flex min-h-9 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39] md:min-h-0 md:px-2.5 md:py-1"
                       [title]="i18n.t('dashboard.createBucketListAria')"
                       [attr.aria-label]="i18n.t('dashboard.createBucketListAria')"
                     >
@@ -475,7 +493,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                           <button
                             type="button"
                             (click)="openBucketListModal(list)"
-                            class="cursor-pointer rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-900"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-900 md:h-7 md:w-7"
                             [title]="i18n.t('dashboard.editBucketListTitle')"
                             [attr.aria-label]="i18n.t('dashboard.editBucketListTitle')"
                           >
@@ -486,7 +504,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                           <button
                             type="button"
                             (click)="openBucketListItemModal(list.id)"
-                            class="cursor-pointer rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39]"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39] md:h-7 md:w-7"
                             [title]="i18n.t('dashboard.addLocationTitle')"
                             [attr.aria-label]="i18n.t('dashboard.addLocationToBucketAria')"
                           >
@@ -524,32 +542,39 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                         @for (item of list.items; track item.id) {
                           <div
                             cdkDrag
-                            class="group rounded-xl border border-transparent bg-[#f6f4ef]/60 p-2 transition-colors hover:border-slate-900/10 hover:bg-white"
+                            [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+                            class="group rounded-xl border border-transparent bg-[#f6f4ef]/60 p-1.5 transition-colors hover:border-slate-900/10 hover:bg-white md:p-2"
                           >
-                            <div class="flex items-center justify-between gap-2">
-                              <div class="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-700">
-                                <mat-icon
+                            <div class="flex items-center justify-between gap-1">
+                              <div class="flex min-w-0 flex-1 items-center gap-1 text-sm text-slate-700">
+                                <span
                                   cdkDragHandle
-                                  class="h-[16px] w-[16px] shrink-0 cursor-grab text-[16px] text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+                                  class="touch-drag-handle flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing md:h-7 md:w-5"
                                 >
-                                  drag_indicator
-                                </mat-icon>
+                                  <mat-icon class="h-[16px] w-[16px] text-[16px]">
+                                    drag_indicator
+                                  </mat-icon>
+                                </span>
                                 <button
                                   type="button"
                                   (click)="toggleVisited(list.id, item)"
-                                  class="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors"
-                                  [class]="
-                                    item.visited
-                                      ? 'border-slate-900 bg-slate-900 text-white'
-                                      : 'border-slate-300 bg-white text-transparent hover:border-[#d95d39]'
-                                  "
+                                  class="-ml-1.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg md:ml-0 md:h-7 md:w-7"
                                   [attr.aria-label]="
                                     item.visited
                                       ? i18n.t('dashboard.markNotVisitedAria', {name: item.name})
                                       : i18n.t('dashboard.markVisitedAria', {name: item.name})
                                   "
                                 >
-                                  <mat-icon class="h-[12px] w-[12px] text-[12px]">check</mat-icon>
+                                  <span
+                                    class="flex h-5 w-5 items-center justify-center rounded border transition-colors md:h-4 md:w-4"
+                                    [class]="
+                                      item.visited
+                                        ? 'border-slate-900 bg-slate-900 text-white'
+                                        : 'border-slate-300 bg-white text-transparent hover:border-[#d95d39]'
+                                    "
+                                  >
+                                    <mat-icon class="h-[13px] w-[13px] text-[13px] md:h-[12px] md:w-[12px] md:text-[12px]">check</mat-icon>
+                                  </span>
                                 </button>
                                 <span
                                   class="truncate text-xs font-medium"
@@ -563,29 +588,29 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                                 <button
                                   type="button"
                                   (click)="togglePromotePanel(list.id, item.id)"
-                                  class="cursor-pointer rounded p-1 text-slate-400 transition-colors hover:text-[#d95d39]"
+                                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-[#d95d39] md:h-7 md:w-7"
                                   [title]="i18n.t('dashboard.planTripTitle')"
                                   [attr.aria-label]="i18n.t('dashboard.planTripAria', {name: item.name})"
                                 >
-                                  <mat-icon class="block h-[14px] w-[14px] text-[14px]">flight_takeoff</mat-icon>
+                                  <mat-icon class="block h-[15px] w-[15px] text-[15px] md:h-[14px] md:w-[14px] md:text-[14px]">flight_takeoff</mat-icon>
                                 </button>
                                 <button
                                   type="button"
                                   (click)="openBucketListItemModal(list.id, item)"
-                                  class="cursor-pointer rounded p-1 text-slate-400 transition-colors hover:text-slate-900"
+                                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-slate-900 md:h-7 md:w-7"
                                   [title]="i18n.t('dashboard.editLocationTitle')"
                                   [attr.aria-label]="i18n.t('common.edit') + ' ' + item.name"
                                 >
-                                  <mat-icon class="block h-[14px] w-[14px] text-[14px]">edit</mat-icon>
+                                  <mat-icon class="block h-[15px] w-[15px] text-[15px] md:h-[14px] md:w-[14px] md:text-[14px]">edit</mat-icon>
                                 </button>
                                 <button
                                   type="button"
                                   (click)="tripService.removeBucketListItem(list.id, item.id)"
-                                  class="cursor-pointer rounded p-1 text-slate-400 transition-colors hover:text-red-500"
+                                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-red-500 md:h-7 md:w-7"
                                   [title]="i18n.t('dashboard.removeLocationTitle')"
                                   [attr.aria-label]="i18n.t('dashboard.removeAria', {name: item.name})"
                                 >
-                                  <mat-icon class="block h-[14px] w-[14px] text-[14px]">delete</mat-icon>
+                                  <mat-icon class="block h-[15px] w-[15px] text-[15px] md:h-[14px] md:w-[14px] md:text-[14px]">delete</mat-icon>
                                 </button>
                               </div>
                             </div>
@@ -595,7 +620,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                                 <button
                                   type="button"
                                   (click)="promoteToNewTrip(list.id, item.id)"
-                                  class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#d95d39]"
+                                  class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#d95d39] md:min-h-0 md:px-2.5 md:py-1"
                                 >
                                   <mat-icon class="h-[12px] w-[12px] text-[12px]">add</mat-icon>
                                   {{ i18n.t('dashboard.newTrip') }}
@@ -604,7 +629,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                                   <button
                                     type="button"
                                     (click)="promoteToExistingTrip(list.id, item.id, planned.id)"
-                                    class="cursor-pointer truncate rounded-full border border-slate-900/12 bg-white px-2.5 py-1 text-[10.5px] font-medium text-slate-700 transition-colors hover:border-[#d95d39] hover:text-[#d95d39]"
+                                    class="min-h-9 cursor-pointer truncate rounded-full border border-slate-900/12 bg-white px-3 py-1.5 text-[10.5px] font-medium text-slate-700 transition-colors hover:border-[#d95d39] hover:text-[#d95d39] md:min-h-0 md:px-2.5 md:py-1"
                                   >
                                     + {{ planned.name }}
                                   </button>
@@ -642,7 +667,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                     <button
                       type="button"
                       (click)="prevMonth()"
-                      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                      class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950 md:h-7 md:w-7"
                       [attr.aria-label]="i18n.t('dashboard.prevMonth')"
                     >
                       <mat-icon class="h-5 w-5 text-[20px]">chevron_left</mat-icon>
@@ -654,7 +679,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                       <button
                         type="button"
                         (click)="goToToday()"
-                        class="cursor-pointer rounded-full border border-slate-900/10 bg-[#f3f0ea] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-900 hover:text-white"
+                        class="min-h-9 cursor-pointer rounded-full border border-slate-900/10 bg-[#f3f0ea] px-3 py-1 font-mono text-[9.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-900 hover:text-white md:min-h-0 md:px-2 md:py-0.5"
                       >
                         {{ i18n.t('common.today') }}
                       </button>
@@ -662,7 +687,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                     <button
                       type="button"
                       (click)="nextMonth()"
-                      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                      class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950 md:h-7 md:w-7"
                       [attr.aria-label]="i18n.t('dashboard.nextMonth')"
                     >
                       <mat-icon class="h-5 w-5 text-[20px]">chevron_right</mat-icon>
@@ -696,7 +721,7 @@ type AtlasSection = 'journeys' | 'bucket' | 'calendar';
                           @for (trip of day.trips; track trip.id) {
                             <a
                               [routerLink]="['/trip', trip.id]"
-                              class="block cursor-pointer truncate rounded-[3px] px-1 py-0.5 text-[8.5px] font-semibold leading-tight text-white transition-opacity hover:opacity-85"
+                              class="block cursor-pointer truncate rounded-[3px] px-1 py-1 text-[9.5px] font-semibold leading-tight text-white transition-opacity hover:opacity-85 md:py-0.5 md:text-[8.5px]"
                               [style.backgroundColor]="trip.color"
                               [title]="trip.name"
                               (mouseenter)="hoveredTripId.set(trip.id)"
@@ -756,17 +781,31 @@ export class DashboardComponent {
   readonly editingBucketListItem = signal<BucketListItem | null>(null);
   readonly promotingItemKey = signal<string | null>(null);
   readonly isSidebarCollapsed = signal(false);
+  readonly mobileSheetHeight = signal<'half' | 'full'>('half');
+  private sheetTouchStartY: number | null = null;
 
   readonly currentMonth = signal(new Date());
   private readonly isDesktop = signal(
     this.isBrowser ? window.innerWidth >= 768 : true,
   );
+  private readonly viewportHeight = signal(
+    this.isBrowser ? window.innerHeight : 800,
+  );
 
   readonly mapFitPadding = computed<MapFitPadding>(() => {
-    if (this.isDesktop() && !this.isSidebarCollapsed()) {
-      return {topLeft: [412, 92], bottomRight: [56, 92]};
+    if (this.isDesktop()) {
+      return this.isSidebarCollapsed()
+        ? {topLeft: [56, 92], bottomRight: [56, 92]}
+        : {topLeft: [412, 92], bottomRight: [56, 92]};
     }
-    return {topLeft: [56, 92], bottomRight: [56, 92]};
+    if (this.isSidebarCollapsed()) {
+      return {topLeft: [40, 84], bottomRight: [40, 96]};
+    }
+    const bottomPad =
+      this.mobileSheetHeight() === 'half'
+        ? Math.round(this.viewportHeight() * 0.58)
+        : 96;
+    return {topLeft: [36, 76], bottomRight: [36, bottomPad]};
   });
 
   readonly filteredTrips = computed(() => {
@@ -873,6 +912,33 @@ export class DashboardComponent {
   protected onWindowResize(): void {
     if (this.isBrowser) {
       this.isDesktop.set(window.innerWidth >= 768);
+      this.viewportHeight.set(window.innerHeight);
+    }
+  }
+
+  protected toggleMobileSheetHeight(): void {
+    this.mobileSheetHeight.update(h => (h === 'half' ? 'full' : 'half'));
+  }
+
+  protected onSheetTouchStart(event: TouchEvent): void {
+    this.sheetTouchStartY = event.touches[0]?.clientY ?? null;
+  }
+
+  protected onSheetTouchEnd(event: TouchEvent): void {
+    if (this.sheetTouchStartY === null) return;
+    const endY = event.changedTouches[0]?.clientY ?? this.sheetTouchStartY;
+    const deltaY = endY - this.sheetTouchStartY;
+    this.sheetTouchStartY = null;
+
+    if (Math.abs(deltaY) < 40) return;
+    if (deltaY > 0) {
+      if (this.mobileSheetHeight() === 'full') {
+        this.mobileSheetHeight.set('half');
+      } else {
+        this.isSidebarCollapsed.set(true);
+      }
+    } else if (this.mobileSheetHeight() === 'half') {
+      this.mobileSheetHeight.set('full');
     }
   }
 

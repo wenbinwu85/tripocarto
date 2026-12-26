@@ -43,7 +43,7 @@ import {getDaysUntil} from '../../utils/date.utils';
       <button
         type="button"
         (click)="toggleLocale()"
-        class="flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-white/75 px-2.5 text-[11px] font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-white hover:text-[#d95d39]"
+        class="flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-white/75 px-3 text-[11px] font-semibold whitespace-nowrap text-slate-700 transition-colors hover:bg-white hover:text-[#d95d39] active:scale-95 md:h-8 md:min-w-8 md:px-2.5"
         [attr.aria-label]="i18n.t('nav.switchLanguageAria')"
         [title]="i18n.t('nav.switchLanguageAria')"
       >
@@ -54,7 +54,7 @@ import {getDaysUntil} from '../../utils/date.utils';
       <button
         type="button"
         (click)="theme.toggle()"
-        class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-white/75 text-slate-700 transition-colors hover:bg-white hover:text-[#d95d39]"
+        class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-white/75 text-slate-700 transition-colors hover:bg-white hover:text-[#d95d39] active:scale-95 md:h-8 md:w-8"
         [attr.aria-label]="
           theme.isDark()
             ? i18n.t('theme.switchToLightAria')
@@ -77,14 +77,14 @@ import {getDaysUntil} from '../../utils/date.utils';
         <button
           type="button"
           (click)="toggleNotifications()"
-          class="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+          class="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950 active:scale-95 md:h-8 md:w-8"
           [attr.aria-label]="i18n.t('header.upcomingTrips')"
           [attr.aria-expanded]="openMenu() === 'notifications'"
         >
           <mat-icon class="block h-[18px] w-[18px] text-[18px]">notifications_none</mat-icon>
           @if (upcomingTrips().length > 0) {
             <span
-              class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d95d39] px-1 font-mono text-[9.5px] font-semibold leading-none text-white shadow-sm"
+              class="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d95d39] px-1 font-mono text-[9.5px] font-semibold leading-none text-white shadow-sm md:top-0.5 md:right-0.5"
             >
               {{ upcomingTrips().length }}
             </span>
@@ -95,7 +95,7 @@ import {getDaysUntil} from '../../utils/date.utils';
           <div
             role="menu"
             [attr.aria-label]="i18n.t('header.upcomingTrips')"
-            class="hud-glass-elevated hud-enter absolute top-full right-0 z-[120] mt-2.5 w-76 overflow-hidden rounded-2xl"
+            class="hud-glass-elevated hud-enter absolute top-full right-0 z-[120] mt-2.5 w-76 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl"
           >
             <div class="flex items-center justify-between border-b border-slate-900/8 bg-[#f3f0ea]/70 px-4 py-3">
               <span class="font-serif text-sm font-semibold text-slate-900">
@@ -106,7 +106,7 @@ import {getDaysUntil} from '../../utils/date.utils';
               </span>
             </div>
 
-            <div class="hud-scrollbar max-h-72 overflow-y-auto p-2">
+            <div class="hud-scrollbar max-h-[min(70dvh,22rem)] overflow-y-auto p-2">
               @for (item of upcomingTrips(); track item.trip.id) {
                 <button
                   type="button"
@@ -160,7 +160,7 @@ import {getDaysUntil} from '../../utils/date.utils';
         <button
           type="button"
           (click)="toggleProfile()"
-          class="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-slate-900 text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39]"
+          class="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-slate-900 text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] active:scale-95 md:h-8 md:w-8"
           [title]="i18n.t('header.accountMenuAria')"
           [attr.aria-label]="i18n.t('header.accountMenuAria')"
           [attr.aria-expanded]="openMenu() === 'profile'"
@@ -178,7 +178,7 @@ import {getDaysUntil} from '../../utils/date.utils';
           <div
             role="menu"
             [attr.aria-label]="i18n.t('header.accountMenuAria')"
-            class="hud-glass-elevated hud-enter absolute top-full right-0 z-[120] mt-2.5 w-72 overflow-hidden rounded-2xl"
+            class="hud-glass-elevated hud-enter hud-scrollbar absolute top-full right-0 z-[120] mt-2.5 max-h-[min(78dvh,38rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl"
           >
             <div class="border-b border-slate-900/8 bg-[#f3f0ea]/70 px-4 py-3">
               <div class="flex items-start justify-between gap-2">
@@ -306,7 +306,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   type="button"
                   role="menuitem"
                   (click)="pwa.activateUpdateAndReload()"
-                  class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl bg-teal-600/12 px-3 py-2 text-left text-sm font-semibold text-teal-800 transition-colors hover:bg-teal-600/20"
+                  class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl bg-teal-600/12 px-3 py-2.5 text-left text-sm font-semibold text-teal-800 transition-colors hover:bg-teal-600/20"
                 >
                   <mat-icon class="h-[18px] w-[18px] text-[18px]">system_update</mat-icon>
                   <span>{{ i18n.t('pwa.updateAvailable') }}</span>
@@ -318,7 +318,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   type="button"
                   role="menuitem"
                   (click)="pwa.promptInstall()"
-                  class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl bg-slate-900 px-3 py-2 text-left text-sm font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39]"
+                  class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl bg-slate-900 px-3 py-2.5 text-left text-sm font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39]"
                 >
                   <mat-icon class="h-[18px] w-[18px] text-[18px]">install_desktop</mat-icon>
                   <span>{{ i18n.t('pwa.installApp') }}</span>
@@ -338,7 +338,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                     <button
                       type="button"
                       (click)="theme.setPreference(opt.value)"
-                      class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                      class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
                       [class]="
                         theme.preference() === opt.value
                           ? 'bg-slate-900 text-white'
@@ -364,7 +364,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="units.setTemperatureUnit('c')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors"
                     [class]="
                       units.temperatureUnit() === 'c'
                         ? 'bg-slate-900 text-white'
@@ -377,7 +377,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="units.setTemperatureUnit('f')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors"
                     [class]="
                       units.temperatureUnit() === 'f'
                         ? 'bg-slate-900 text-white'
@@ -402,7 +402,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="units.setDistanceUnit('km')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
                     [class]="
                       units.distanceUnit() === 'km'
                         ? 'bg-slate-900 text-white'
@@ -415,7 +415,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="units.setDistanceUnit('mi')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
                     [class]="
                       units.distanceUnit() === 'mi'
                         ? 'bg-slate-900 text-white'
@@ -432,7 +432,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                 type="button"
                 role="menuitem"
                 (click)="exportJson()"
-                class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
+                class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
               >
                 <mat-icon class="h-[18px] w-[18px] text-[18px] text-slate-500">download</mat-icon>
                 <span>{{ i18n.t('header.exportBackup') }}</span>
@@ -449,7 +449,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="importMode.set('merge')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
                     [class]="
                       importMode() === 'merge'
                         ? 'bg-slate-900 text-white'
@@ -461,7 +461,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   <button
                     type="button"
                     (click)="importMode.set('replace')"
-                    class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                    class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors"
                     [class]="
                       importMode() === 'replace'
                         ? 'bg-slate-900 text-white'
@@ -477,7 +477,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                 type="button"
                 role="menuitem"
                 (click)="triggerImport()"
-                class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
+                class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
               >
                 <mat-icon class="h-[18px] w-[18px] text-[18px] text-slate-500">upload</mat-icon>
                 <span>
@@ -503,7 +503,7 @@ import {getDaysUntil} from '../../utils/date.utils';
                   type="button"
                   role="menuitem"
                   (click)="confirmReset.set(true)"
-                  class="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-500/10"
+                  class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-500/10"
                 >
                   <mat-icon class="h-[18px] w-[18px] text-[18px]">restart_alt</mat-icon>
                   <span>{{ i18n.t('header.resetDemoData') }}</span>
@@ -517,14 +517,14 @@ import {getDaysUntil} from '../../utils/date.utils';
                     <button
                       type="button"
                       (click)="confirmReset.set(false)"
-                      class="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-white/90"
+                      class="min-h-9 cursor-pointer rounded-lg px-3 py-1 text-xs font-medium text-slate-600 hover:bg-white/90"
                     >
                       {{ i18n.t('common.cancel') }}
                     </button>
                     <button
                       type="button"
                       (click)="resetDemoData()"
-                      class="cursor-pointer rounded-lg bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700"
+                      class="min-h-9 cursor-pointer rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700"
                     >
                       {{ i18n.t('common.reset') }}
                     </button>

@@ -66,11 +66,31 @@ mat-icon.mat-icon {
   display: revert-layer;
 }
 
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: #f6f4ef;
   color: var(--hud-ink);
   -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  button,
+  a,
+  summary,
+  label,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .hud-glass {
@@ -87,6 +107,11 @@ body {
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--hud-border);
   box-shadow: var(--hud-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.hud-scrollbar {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .hud-scrollbar::-webkit-scrollbar {
@@ -107,6 +132,22 @@ body {
   background-color: rgba(15, 23, 42, 0.28);
 }
 
+.hud-scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hud-scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.touch-drag-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 @keyframes hudEnter {
   from {
     opacity: 0;
@@ -118,12 +159,28 @@ body {
   }
 }
 
+@keyframes hudSheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .hud-enter {
   animation: hudEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.hud-sheet-enter {
+  animation: hudSheetEnter 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hud-enter {
+  .hud-enter,
+  .hud-sheet-enter {
     animation: none;
   }
   *,
@@ -274,6 +331,35 @@ body {
 
 .tripocarto-activity-pin--dimmed {
   opacity: 0.28;
+}
+
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  .tripocarto-marker-wrapper,
+  .tripocarto-activity-wrapper {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tripocarto-marker-dot {
+    width: 16px;
+    height: 16px;
+  }
+
+  .maplibregl-popup-close-button {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+  }
 }
 
 /* Cartographer's Night Glass overrides */

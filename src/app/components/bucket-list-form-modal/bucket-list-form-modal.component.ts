@@ -48,7 +48,7 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
   },
   template: `
     <div
-      class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      class="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bucket-item-modal-title"
@@ -61,7 +61,7 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
       ></button>
 
       <div
-        class="hud-glass-elevated hud-enter relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-[24px]"
+        class="hud-glass-elevated hud-sheet-enter sm:hud-enter relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] rounded-b-none sm:max-w-md sm:rounded-[24px]"
       >
         <div class="flex items-center justify-between border-b border-slate-900/8 bg-[#f3f0ea]/60 px-6 py-4">
           <h2 id="bucket-item-modal-title" class="font-serif text-lg font-semibold text-slate-900">
@@ -71,7 +71,7 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
             type="button"
             (click)="closeModal.emit()"
             [attr.aria-label]="i18n.t('common.close')"
-            class="rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
+            class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
           >
             <mat-icon class="flex h-5 w-5 items-center justify-center text-xl">close</mat-icon>
           </button>
@@ -120,7 +120,7 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
                     <button
                       type="button"
                       (click)="selectPlace(result)"
-                      class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-blue-50"
+                      class="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-blue-50"
                     >
                       <span class="truncate font-medium text-slate-800">
                         {{ result.displayName }}
@@ -183,11 +183,11 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
           </form>
         </div>
 
-        <div class="flex justify-end gap-3 border-t border-slate-900/8 bg-[#f3f0ea]/50 px-6 py-4">
+        <div class="flex justify-end gap-3 border-t border-slate-900/8 bg-[#f3f0ea]/50 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
           <button
             type="button"
             (click)="closeModal.emit()"
-            class="cursor-pointer rounded-full px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900"
+            class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900 sm:min-h-10 sm:py-2"
           >
             {{ i18n.t('common.cancel') }}
           </button>
@@ -195,7 +195,7 @@ const nonEmptyTrimmedValidator: ValidatorFn = (
             type="submit"
             form="bucket-item-form"
             [disabled]="locationForm.invalid"
-            class="cursor-pointer rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] disabled:cursor-not-allowed disabled:opacity-50"
+            class="min-h-11 cursor-pointer rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:py-2"
           >
             {{ item() ? i18n.t('common.saveChanges') : i18n.t('locationModal.addButton') }}
           </button>

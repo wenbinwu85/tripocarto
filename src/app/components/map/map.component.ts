@@ -158,6 +158,10 @@ function formatCoord(lat: number, lng: number): string {
 @Component({
   selector: 'app-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:click)': 'onDocumentClick($event)',
+    '(document:keydown.escape)': 'isStyleMenuOpen.set(false)',
+  },
   template: `
     <div
       class="relative h-full w-full overflow-hidden"
@@ -201,11 +205,47 @@ function formatCoord(lat: number, lng: number): string {
       <!-- Unified Bottom-Right Glass Control Dock -->
       <div
         data-map-controls
-        class="pointer-events-auto fixed right-4 bottom-8 z-20 flex items-center gap-2"
+        class="pointer-events-auto fixed right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-2 sm:right-4 sm:bottom-8 sm:flex-row sm:items-center"
       >
-        <!-- Style Switcher Pill -->
+        <!-- Mobile Compact Style Switcher -->
+        <div class="relative sm:hidden" data-style-menu>
+          @if (isStyleMenuOpen()) {
+            <div
+              class="hud-glass-elevated hud-enter absolute right-full bottom-0 mr-2 flex min-w-[132px] flex-col gap-0.5 rounded-2xl p-1.5"
+              role="group"
+              [attr.aria-label]="i18n.t('map.styleGroupAria')"
+            >
+              @for (option of basemapOptions; track option.id) {
+                <button
+                  type="button"
+                  (click)="setBasemap(option.id)"
+                  class="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 text-left text-xs font-semibold transition-colors active:scale-95"
+                  [class]="
+                    basemapStyle() === option.id
+                      ? 'bg-slate-900 text-[#fcfbf8] shadow-sm'
+                      : 'text-slate-700 hover:bg-slate-900/5 hover:text-slate-950'
+                  "
+                >
+                  <span>{{ i18n.t(option.labelKey) }}</span>
+                </button>
+              }
+            </div>
+          }
+          <button
+            type="button"
+            (click)="isStyleMenuOpen.update(v => !v)"
+            class="hud-glass flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl text-slate-700 transition-colors hover:text-slate-950 active:scale-95"
+            [title]="i18n.t('map.styleGroupAria')"
+            [attr.aria-label]="i18n.t('map.styleGroupAria')"
+            [attr.aria-expanded]="isStyleMenuOpen()"
+          >
+            <span class="material-icons text-[20px] leading-none">layers</span>
+          </button>
+        </div>
+
+        <!-- Tablet/Desktop Horizontal Style Switcher Pill -->
         <div
-          class="hud-glass flex items-center gap-0.5 rounded-full p-1"
+          class="hud-glass hidden items-center gap-0.5 rounded-full p-1 sm:flex"
           role="group"
           [attr.aria-label]="i18n.t('map.styleGroupAria')"
         >
@@ -213,7 +253,7 @@ function formatCoord(lat: number, lng: number): string {
             <button
               type="button"
               (click)="setBasemap(option.id)"
-              class="cursor-pointer rounded-full px-2 py-1 text-[11px] font-medium transition-colors sm:px-2.5"
+              class="min-h-8 cursor-pointer rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-colors"
               [class]="
                 basemapStyle() === option.id
                   ? 'bg-slate-900 text-[#fcfbf8] shadow-sm'
@@ -234,31 +274,31 @@ function formatCoord(lat: number, lng: number): string {
           <button
             type="button"
             (click)="zoomIn()"
-            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950 active:scale-95 sm:h-9 sm:w-9"
             [title]="i18n.t('map.zoomIn')"
             [attr.aria-label]="i18n.t('map.zoomIn')"
           >
-            <span class="material-icons text-[16px] leading-none">add</span>
+            <span class="material-icons text-[20px] leading-none sm:text-[17px]">add</span>
           </button>
-          <div class="h-px w-4 bg-slate-900/10"></div>
+          <div class="h-px w-5 bg-slate-900/10 sm:w-4"></div>
           <button
             type="button"
             (click)="zoomOut()"
-            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950 active:scale-95 sm:h-9 sm:w-9"
             [title]="i18n.t('map.zoomOut')"
             [attr.aria-label]="i18n.t('map.zoomOut')"
           >
-            <span class="material-icons text-[16px] leading-none">remove</span>
+            <span class="material-icons text-[20px] leading-none sm:text-[17px]">remove</span>
           </button>
-          <div class="h-px w-4 bg-slate-900/10"></div>
+          <div class="h-px w-5 bg-slate-900/10 sm:w-4"></div>
           <button
             type="button"
             (click)="recenterView()"
-            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39]"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39] active:scale-95 sm:h-9 sm:w-9"
             [title]="i18n.t('map.fitAllRoutes')"
             [attr.aria-label]="i18n.t('map.fitAllRoutes')"
           >
-            <span class="material-icons text-[15px] leading-none">
+            <span class="material-icons text-[19px] leading-none sm:text-[16px]">
               center_focus_strong
             </span>
           </button>
@@ -310,6 +350,7 @@ export class MapComponent implements OnInit, OnDestroy {
   private lastThemeDark: boolean | null = null;
 
   protected readonly basemapOptions = BASEMAP_OPTIONS;
+  protected readonly isStyleMenuOpen = signal(false);
   protected readonly basemapStyle = signal<BasemapStyle>(
     this.loadInitialStyle(),
   );
@@ -530,7 +571,16 @@ export class MapComponent implements OnInit, OnDestroy {
     this.map = null;
   }
 
+  protected onDocumentClick(event: Event): void {
+    if (!this.isStyleMenuOpen()) return;
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('[data-style-menu]')) {
+      this.isStyleMenuOpen.set(false);
+    }
+  }
+
   protected setBasemap(style: BasemapStyle): void {
+    this.isStyleMenuOpen.set(false);
     if (this.basemapStyle() === style) return;
     if (style === 'bright' || style === 'liberty' || style === 'positron') {
       this.lastLightStyle = style;
@@ -651,6 +701,8 @@ export class MapComponent implements OnInit, OnDestroy {
       localIdeographFontFamily:
         "'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
     });
+
+    map.touchZoomRotate.disableRotation();
 
     map.on('style.load', () => {
       this.applyMapLabelLanguage();
@@ -1254,7 +1306,7 @@ export class MapComponent implements OnInit, OnDestroy {
         ${weatherHtml}
         <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-900/8">
           <span class="font-mono text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full ${statusClasses}">${statusLabel}</span>
-          <a href="trip/${safeTripId}" class="js-view-trip-link text-xs text-slate-900 hover:text-[#d95d39] font-semibold flex items-center gap-0.5 transition-colors">
+          <a href="trip/${safeTripId}" class="js-view-trip-link -mr-1 inline-flex min-h-9 items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 transition-colors hover:text-[#d95d39]">
             ${viewTripLabel} <span class="material-icons" style="font-size: 14px;">arrow_forward</span>
           </a>
         </div>

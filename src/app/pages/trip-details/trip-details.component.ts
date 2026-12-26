@@ -134,7 +134,7 @@ type DetailTab =
   },
   template: `
     @if (trip(); as currentTrip) {
-      <div class="no-print relative h-screen w-full overflow-hidden">
+      <div class="no-print relative h-dvh w-full overflow-hidden">
         <!-- Full-Bleed Vector Map -->
         <div class="absolute inset-0 z-0">
           <app-map
@@ -152,10 +152,10 @@ type DetailTab =
 
         <!-- Collapsed Left Dossier Pill -->
         @if (isDossierCollapsed()) {
-          <div class="hud-glass hud-enter fixed top-4 left-4 z-20 flex max-w-[calc(100vw-6rem)] items-center gap-2 rounded-full py-1.5 pr-2 pl-2">
+          <div class="hud-glass hud-enter fixed top-[calc(0.75rem+env(safe-area-inset-top))] left-3 z-20 flex max-w-[calc(100vw-6rem)] items-center gap-1.5 rounded-full py-1 pr-1.5 pl-1.5 lg:top-4 lg:left-4 lg:gap-2 lg:py-1.5 lg:pr-2 lg:pl-2">
             <a
               routerLink="/"
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
               [attr.aria-label]="i18n.t('details.backToAtlasAria')"
             >
               <mat-icon class="h-[18px] w-[18px] text-[18px]">arrow_back</mat-icon>
@@ -170,7 +170,7 @@ type DetailTab =
             <button
               type="button"
               (click)="isDossierCollapsed.set(false)"
-              class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+              class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
               [title]="i18n.t('details.showDossier')"
               [attr.aria-label]="i18n.t('details.showDossier')"
             >
@@ -183,7 +183,7 @@ type DetailTab =
         @if (!isDossierCollapsed()) {
           <aside
             [attr.aria-label]="i18n.t('details.dossierAria')"
-            class="hud-glass hud-enter fixed top-4 bottom-[72px] left-4 z-20 flex w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[24px] lg:bottom-4 lg:w-[380px]"
+            class="hud-glass hud-enter fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-3 z-20 flex flex-col overflow-hidden rounded-[24px] lg:top-4 lg:right-auto lg:bottom-4 lg:left-4 lg:w-[380px]"
           >
             <!-- Accent Strip -->
             <div
@@ -192,18 +192,18 @@ type DetailTab =
             ></div>
 
             <!-- Fixed Action Header -->
-            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/8 px-4 py-3">
+            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/8 px-3.5 py-2.5 lg:px-4 lg:py-3">
               <a
                 routerLink="/"
-                class="inline-flex items-center gap-1.5 rounded-full border border-slate-900/10 bg-white/75 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-white hover:text-slate-950"
+                class="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-900/10 bg-white/75 px-3 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-white hover:text-slate-950"
               >
                 <mat-icon class="h-[15px] w-[15px] text-[15px]">arrow_back</mat-icon>
                 <span>{{ i18n.t('details.backToAtlas') }}</span>
               </a>
 
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-0.5 lg:gap-1">
                 <span
-                  class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider"
+                  class="hidden items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider sm:inline-flex"
                   [class]="
                     currentTrip.status === 'past'
                       ? 'bg-slate-900/6 text-slate-600'
@@ -223,44 +223,44 @@ type DetailTab =
                 <button
                   type="button"
                   (click)="duplicateCurrentTrip()"
-                  class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
                   [title]="i18n.t('details.duplicateTrip')"
                   [attr.aria-label]="i18n.t('details.duplicateTripAria')"
                 >
-                  <mat-icon class="h-[16px] w-[16px] text-[16px]">content_copy</mat-icon>
+                  <mat-icon class="h-[17px] w-[17px] text-[17px] lg:h-[16px] lg:w-[16px] lg:text-[16px]">content_copy</mat-icon>
                 </button>
                 <button
                   type="button"
                   (click)="showEditTripModal.set(true)"
-                  class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
                   [title]="i18n.t('details.editTrip')"
                   [attr.aria-label]="i18n.t('details.editTripAria')"
                 >
-                  <mat-icon class="h-[17px] w-[17px] text-[17px]">edit</mat-icon>
+                  <mat-icon class="h-[18px] w-[18px] text-[18px] lg:h-[17px] lg:w-[17px] lg:text-[17px]">edit</mat-icon>
                 </button>
                 @if (!confirmDeleteTrip()) {
                   <button
                     type="button"
                     (click)="confirmDeleteTrip.set(true)"
-                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                    class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-600 lg:h-8 lg:w-8"
                     [title]="i18n.t('details.deleteTrip')"
                     [attr.aria-label]="i18n.t('details.deleteTripAria')"
                   >
-                    <mat-icon class="h-[17px] w-[17px] text-[17px]">delete</mat-icon>
+                    <mat-icon class="h-[18px] w-[18px] text-[18px] lg:h-[17px] lg:w-[17px] lg:text-[17px]">delete</mat-icon>
                   </button>
                 } @else {
                   <div class="flex items-center gap-1 rounded-full bg-red-500/10 px-1.5 py-0.5">
                     <button
                       type="button"
                       (click)="confirmDeleteTrip.set(false)"
-                      class="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-white/90"
+                      class="min-h-9 cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium text-slate-600 hover:bg-white/90"
                     >
                       {{ i18n.t('common.cancel') }}
                     </button>
                     <button
                       type="button"
                       (click)="deleteTrip()"
-                      class="cursor-pointer rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-red-700"
+                      class="min-h-9 cursor-pointer rounded-full bg-red-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-red-700"
                     >
                       {{ i18n.t('common.delete') }}
                     </button>
@@ -269,7 +269,7 @@ type DetailTab =
                 <button
                   type="button"
                   (click)="isDossierCollapsed.set(true)"
-                  class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
                   [title]="i18n.t('details.hideDossier')"
                   [attr.aria-label]="i18n.t('details.hideDossierAria')"
                 >
@@ -340,7 +340,7 @@ type DetailTab =
                     type="button"
                     (click)="exportCalendarIcs(currentTrip)"
                     [attr.aria-label]="i18n.t('details.exportIcsAria')"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-900/25 hover:bg-white hover:text-[#d95d39]"
+                    class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-900/25 hover:bg-white hover:text-[#d95d39]"
                   >
                     <mat-icon class="h-[15px] w-[15px] text-[15px]">calendar_today</mat-icon>
                     <span>{{ i18n.t('details.exportIcs') }}</span>
@@ -349,7 +349,7 @@ type DetailTab =
                     type="button"
                     (click)="printTripDossier()"
                     [attr.aria-label]="i18n.t('details.printDossierAria')"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-900/25 hover:bg-white hover:text-slate-950"
+                    class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-900/25 hover:bg-white hover:text-slate-950"
                   >
                     <mat-icon class="h-[15px] w-[15px] text-[15px]">print</mat-icon>
                     <span>{{ i18n.t('details.printDossier') }}</span>
@@ -389,7 +389,8 @@ type DetailTab =
                   @for (loc of sortedLocations(); track loc.id; let idx = $index; let last = $last) {
                     <div
                       cdkDrag
-                      class="group relative flex items-center justify-between gap-2 rounded-xl border border-transparent bg-white/75 p-2.5 transition-all hover:border-slate-900/12 hover:bg-white hover:shadow-sm"
+                      [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+                      class="group relative flex items-center justify-between gap-1.5 rounded-xl border border-transparent bg-white/75 p-2 transition-all hover:border-slate-900/12 hover:bg-white hover:shadow-sm lg:gap-2 lg:p-2.5"
                     >
                       <!-- Per-Stop Vertical Connector Segments (no stray stubs above 1 or below last) -->
                       @if (idx > 0) {
@@ -432,13 +433,15 @@ type DetailTab =
                         </span>
                       }
 
-                      <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                        <mat-icon
+                      <div class="flex min-w-0 flex-1 items-center gap-1">
+                        <span
                           cdkDragHandle
-                          class="h-[16px] w-[16px] shrink-0 cursor-grab text-[16px] text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+                          class="touch-drag-handle flex h-10 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing lg:h-8 lg:w-5"
                         >
-                          drag_indicator
-                        </mat-icon>
+                          <mat-icon class="h-[16px] w-[16px] text-[16px]">
+                            drag_indicator
+                          </mat-icon>
+                        </span>
                         <button
                           type="button"
                           (click)="focusStopOnMap(loc)"
@@ -470,18 +473,18 @@ type DetailTab =
                         <button
                           type="button"
                           (click)="editLocation(loc.id)"
-                          class="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-900/5 hover:text-slate-900"
+                          class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                           [attr.aria-label]="i18n.t('common.edit') + ' ' + loc.name"
                         >
-                          <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+                          <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">edit</mat-icon>
                         </button>
                         <button
                           type="button"
                           (click)="removeLocation(loc.id)"
-                          class="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-red-500/10 hover:text-red-500"
+                          class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                           [attr.aria-label]="i18n.t('dashboard.removeAria', {name: loc.name})"
                         >
-                          <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+                          <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">delete</mat-icon>
                         </button>
                       </div>
                     </div>
@@ -514,7 +517,7 @@ type DetailTab =
                         <button
                           type="button"
                           (click)="units.setTemperatureUnit('c')"
-                          class="cursor-pointer rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors"
+                          class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold transition-colors lg:min-h-0 lg:px-1.5 lg:py-0.5"
                           [class]="
                             units.temperatureUnit() === 'c'
                               ? 'bg-slate-900 text-[#fcfbf8]'
@@ -527,7 +530,7 @@ type DetailTab =
                         <button
                           type="button"
                           (click)="units.setTemperatureUnit('f')"
-                          class="cursor-pointer rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors"
+                          class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold transition-colors lg:min-h-0 lg:px-1.5 lg:py-0.5"
                           [class]="
                             units.temperatureUnit() === 'f'
                               ? 'bg-slate-900 text-[#fcfbf8]'
@@ -543,7 +546,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="weatherMode.set('seasonal')"
-                            class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                            class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors lg:min-h-0 lg:px-2 lg:py-0.5"
                             [class]="
                               weatherMode() === 'seasonal'
                                 ? 'bg-slate-900 text-[#fcfbf8]'
@@ -555,7 +558,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="weatherMode.set('live')"
-                            class="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors"
+                            class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors lg:min-h-0 lg:px-2 lg:py-0.5"
                             [class]="
                               weatherMode() === 'live'
                                 ? 'bg-slate-900 text-[#fcfbf8]'
@@ -571,7 +574,7 @@ type DetailTab =
                           [attr.aria-label]="i18n.t('details.selectWeatherStopAria')"
                           [ngModel]="activeWeatherLocation()?.id ?? ''"
                           (ngModelChange)="selectedWeatherLocationId.set($event)"
-                          class="max-w-[120px] rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 focus:border-[#d95d39] focus:outline-none"
+                          class="min-h-9 max-w-[140px] rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 focus:border-[#d95d39] focus:outline-none lg:min-h-0 lg:max-w-[120px]"
                         >
                           @for (loc of sortedLocations(); track loc.id) {
                             <option [value]="loc.id">{{ loc.name }}</option>
@@ -723,14 +726,14 @@ type DetailTab =
           class="pointer-events-none fixed z-40 flex flex-col items-end gap-2"
           [class]="
             isTabsExpanded()
-              ? 'top-4 right-4 bottom-4 left-4 lg:left-auto lg:bottom-32 w-auto lg:w-[min(510px,calc(100vw-440px))]'
-              : 'bottom-4 left-1/2 -translate-x-1/2 lg:top-4 lg:right-4 lg:bottom-auto lg:left-auto lg:translate-x-0 w-auto max-w-[calc(100vw-1rem)]'
+              ? 'top-[calc(0.75rem+env(safe-area-inset-top))] right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 lg:top-4 lg:right-4 lg:bottom-32 lg:left-auto w-auto lg:w-[min(510px,calc(100vw-440px))]'
+              : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 lg:top-4 lg:right-4 lg:bottom-auto lg:left-auto lg:translate-x-0 w-auto max-w-[calc(100vw-1rem)]'
           "
         >
           @if (isTabsExpanded()) {
             <section
               [attr.aria-label]="i18n.t('details.drawerAria')"
-              class="hud-glass hud-enter pointer-events-auto flex h-full w-full flex-col overflow-hidden rounded-[24px]"
+              class="hud-glass hud-sheet-enter lg:hud-enter pointer-events-auto flex h-full w-full flex-col overflow-hidden rounded-[24px]"
             >
               <!-- Drawer Header -->
               <div class="flex shrink-0 items-center justify-between border-b border-slate-900/8 bg-[#f3f0ea]/50 px-4 py-3">
@@ -749,7 +752,7 @@ type DetailTab =
                   <button
                     type="button"
                     (click)="isTabsExpanded.set(false)"
-                    class="ml-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950"
+                    class="ml-0.5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-950 lg:h-8 lg:w-8"
                     [title]="i18n.t('details.collapsePanelTitle')"
                     [attr.aria-label]="i18n.t('details.collapsePanelAria')"
                   >
@@ -760,7 +763,7 @@ type DetailTab =
 
               <!-- 6-Column Tab Bar with Counts -->
               <div
-                class="grid shrink-0 grid-cols-6 border-b border-slate-900/8 bg-white/45"
+                class="hud-scrollbar-none grid shrink-0 grid-cols-6 overflow-x-auto border-b border-slate-900/8 bg-white/45"
                 role="tablist"
                 [attr.aria-label]="i18n.t('details.tripSectionsAria')"
               >
@@ -770,7 +773,7 @@ type DetailTab =
                     role="tab"
                     [attr.aria-selected]="activeTab() === tab.id"
                     (click)="activeTab.set(tab.id)"
-                    class="relative flex cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1 py-2.5 text-[10.5px] font-semibold transition-colors hover:text-slate-950"
+                    class="relative flex min-h-[52px] min-w-[54px] cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1 py-2 text-[10.5px] font-semibold transition-colors hover:text-slate-950"
                     [class]="
                       activeTab() === tab.id
                         ? 'border-[#d95d39] text-slate-950'
@@ -913,22 +916,22 @@ type DetailTab =
                                 </span>
                               }
                             </button>
-                            <div class="flex items-center gap-2">
+                            <div class="flex shrink-0 items-center gap-1">
                               <button
                                 type="button"
                                 (click)="openAddActivity(day.id)"
-                                class="cursor-pointer text-xs font-semibold text-[#d95d39] hover:underline"
+                                class="min-h-9 cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold text-[#d95d39] transition-colors hover:bg-[#d95d39]/10"
                               >
                                 {{ i18n.t('itinerary.addActivity') }}
                               </button>
                               <button
                                 type="button"
                                 (click)="removeItineraryDay(day.id)"
-                                class="cursor-pointer rounded-lg p-1 text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-500"
+                                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                                 [title]="i18n.t('itinerary.removeDayTitle')"
                                 [attr.aria-label]="i18n.t('itinerary.removeDayAria')"
                               >
-                                <mat-icon class="block h-[15px] w-[15px] text-[15px]">
+                                <mat-icon class="block h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">
                                   delete
                                 </mat-icon>
                               </button>
@@ -1022,7 +1025,7 @@ type DetailTab =
                                           <button
                                             type="button"
                                             (click)="selectNewActivityVenue(res)"
-                                            class="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] hover:bg-[#f3f0ea]"
+                                            class="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] hover:bg-[#f3f0ea]"
                                           >
                                             <span class="truncate font-medium text-slate-800">{{ res.displayName }}</span>
                                             <span class="shrink-0 font-mono text-[9px] text-slate-400">
@@ -1038,7 +1041,7 @@ type DetailTab =
                                   <button
                                     type="button"
                                     (click)="showAddActivityForDay.set(null)"
-                                    class="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800"
+                                    class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"
                                   >
                                     {{ i18n.t('common.cancel') }}
                                   </button>
@@ -1046,7 +1049,7 @@ type DetailTab =
                                     type="button"
                                     (click)="addActivity(day.id)"
                                     [disabled]="!newActivityTitle().trim()"
-                                    class="cursor-pointer text-xs font-semibold text-[#d95d39] hover:text-[#b84323] disabled:opacity-40"
+                                    class="min-h-9 cursor-pointer rounded-full bg-[#d95d39]/12 px-3.5 py-1.5 text-xs font-semibold text-[#b84323] hover:bg-[#d95d39] hover:text-white disabled:opacity-40"
                                   >
                                     {{ i18n.t('common.save') }}
                                   </button>
@@ -1134,7 +1137,7 @@ type DetailTab =
                                             <button
                                               type="button"
                                               (click)="selectEditActivityVenue(res)"
-                                              class="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] hover:bg-[#f3f0ea]"
+                                              class="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] hover:bg-[#f3f0ea]"
                                             >
                                               <span class="truncate font-medium text-slate-800">{{ res.displayName }}</span>
                                               <span class="shrink-0 font-mono text-[9px] text-slate-400">
@@ -1150,7 +1153,7 @@ type DetailTab =
                                     <button
                                       type="button"
                                       (click)="editingActivityKey.set(null)"
-                                      class="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800"
+                                      class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"
                                     >
                                       {{ i18n.t('common.cancel') }}
                                     </button>
@@ -1158,7 +1161,7 @@ type DetailTab =
                                       type="button"
                                       (click)="saveActivityEdit(day.id, activity.id)"
                                       [disabled]="!editActivityTitle().trim()"
-                                      class="cursor-pointer rounded-full bg-slate-900 px-3 py-0.5 text-xs font-semibold text-white hover:bg-[#d95d39] disabled:opacity-40"
+                                      class="min-h-9 cursor-pointer rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d95d39] disabled:opacity-40"
                                     >
                                       {{ i18n.t('common.save') }}
                                     </button>
@@ -1167,16 +1170,19 @@ type DetailTab =
                               } @else {
                                 <div
                                   cdkDrag
-                                  class="group flex items-start gap-2 rounded-xl p-2 transition-colors hover:bg-[#f3f0ea]/70"
+                                  [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+                                  class="group flex items-start gap-1.5 rounded-xl p-1.5 transition-colors hover:bg-[#f3f0ea]/70 lg:gap-2 lg:p-2"
                                 >
-                                  <mat-icon
+                                  <span
                                     cdkDragHandle
-                                    class="mt-1 h-[15px] w-[15px] shrink-0 cursor-grab text-[15px] text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+                                    class="touch-drag-handle flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing lg:h-7 lg:w-5"
                                     [attr.aria-label]="i18n.t('itinerary.dragActivityAria', {title: activity.title})"
                                   >
-                                    drag_indicator
-                                  </mat-icon>
-                                  <span class="mt-0.5 w-14 shrink-0 rounded-md bg-[#f3f0ea] px-1.5 py-0.5 text-center font-mono text-[10.5px] font-medium text-slate-600">
+                                    <mat-icon class="h-[16px] w-[16px] text-[16px]">
+                                      drag_indicator
+                                    </mat-icon>
+                                  </span>
+                                  <span class="mt-1.5 w-14 shrink-0 rounded-md bg-[#f3f0ea] px-1.5 py-0.5 text-center font-mono text-[10.5px] font-medium text-slate-600 lg:mt-0.5">
                                     {{ activity.time || '--:--' }}
                                   </span>
                                   <div class="min-w-0 flex-1">
@@ -1193,7 +1199,7 @@ type DetailTab =
                                         type="button"
                                         (click)="focusCoordinateOnMap(activity.lat, activity.lng, 14)"
                                         [title]="i18n.t('itinerary.focusVenueTitle', {name: activity.placeName || activity.title})"
-                                        class="mt-1 mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full border border-teal-600/20 bg-teal-500/8 px-2 py-0.5 text-[10px] font-medium text-teal-800 transition-colors hover:bg-teal-600/15"
+                                        class="mt-1.5 mr-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-teal-600/20 bg-teal-500/8 px-2.5 py-1 text-[10px] font-medium text-teal-800 transition-colors hover:bg-teal-600/15 lg:mt-1 lg:min-h-0 lg:px-2 lg:py-0.5"
                                       >
                                         <mat-icon class="h-[11px] w-[11px] text-[11px] text-teal-700">pin_drop</mat-icon>
                                         <span class="max-w-[160px] truncate">{{ activity.placeName || activity.title }}</span>
@@ -1203,7 +1209,7 @@ type DetailTab =
                                       <button
                                         type="button"
                                         (click)="focusStopOnMap(linkedLoc)"
-                                        class="mt-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 shadow-sm ring-1 ring-slate-900/8 transition-colors hover:text-[#d95d39]"
+                                        class="mt-1.5 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-medium text-slate-700 shadow-sm ring-1 ring-slate-900/8 transition-colors hover:text-[#d95d39] lg:mt-1 lg:min-h-0 lg:px-2 lg:py-0.5"
                                       >
                                         <mat-icon class="h-[11px] w-[11px] text-[11px] text-[#d95d39]">place</mat-icon>
                                         <span class="truncate max-w-[160px]">{{ linkedLoc.name }}</span>
@@ -1214,18 +1220,18 @@ type DetailTab =
                                     <button
                                       type="button"
                                       (click)="startEditActivity(day.id, activity)"
-                                      class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-slate-900"
+                                      class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                                       [attr.aria-label]="i18n.t('common.edit') + ' ' + activity.title"
                                     >
-                                      <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+                                      <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">edit</mat-icon>
                                     </button>
                                     <button
                                       type="button"
                                       (click)="removeActivity(day.id, activity.id)"
-                                      class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-red-500"
+                                      class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                                       [attr.aria-label]="i18n.t('dashboard.removeAria', {name: activity.title})"
                                     >
-                                      <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+                                      <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">delete</mat-icon>
                                     </button>
                                   </div>
                                 </div>
@@ -1292,7 +1298,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="packingFilter.set('all')"
-                            class="cursor-pointer rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                            class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[10.5px] font-semibold lg:min-h-0 lg:px-2.5 lg:py-1"
                             [class]="
                               packingFilter() === 'all'
                                 ? 'bg-slate-900 text-white'
@@ -1304,7 +1310,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="packingFilter.set('unpacked')"
-                            class="cursor-pointer rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                            class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[10.5px] font-semibold lg:min-h-0 lg:px-2.5 lg:py-1"
                             [class]="
                               packingFilter() === 'unpacked'
                                 ? 'bg-slate-900 text-white'
@@ -1316,7 +1322,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="packingFilter.set('packed')"
-                            class="cursor-pointer rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                            class="min-h-9 cursor-pointer rounded-full px-3 py-1.5 text-[10.5px] font-semibold lg:min-h-0 lg:px-2.5 lg:py-1"
                             [class]="
                               packingFilter() === 'packed'
                                 ? 'bg-slate-900 text-white'
@@ -1327,19 +1333,19 @@ type DetailTab =
                           </button>
                         </div>
 
-                        <div class="flex items-center gap-2 text-[10.5px] font-medium">
+                        <div class="flex items-center gap-1 text-[10.5px] font-medium">
                           @if (packedCount() > 0) {
                             <button
                               type="button"
                               (click)="resetPackingList()"
-                              class="cursor-pointer text-slate-500 hover:text-slate-900"
+                              class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-slate-500 hover:bg-slate-900/5 hover:text-slate-900"
                             >
                               {{ i18n.t('packing.resetAll') }}
                             </button>
                             <button
                               type="button"
                               (click)="clearPackedItems()"
-                              class="cursor-pointer text-red-600 hover:underline"
+                              class="min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-red-600 hover:bg-red-500/10"
                             >
                               {{ i18n.t('packing.clearPacked') }}
                             </button>
@@ -1357,7 +1363,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="applyPackingPreset(presetId)"
-                            class="cursor-pointer rounded-full border border-slate-900/12 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 transition-colors hover:border-[#d95d39] hover:text-[#d95d39]"
+                            class="min-h-9 cursor-pointer rounded-full border border-slate-900/12 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800 transition-colors hover:border-[#d95d39] hover:text-[#d95d39] lg:min-h-0 lg:px-2.5 lg:py-1"
                           >
                             {{ i18n.getPackingPresetLabel(presetId) }}
                           </button>
@@ -1441,12 +1447,12 @@ type DetailTab =
                           </div>
                         } @else {
                           <div class="group flex items-center justify-between rounded-xl border border-transparent bg-white/75 p-2.5 transition-colors hover:border-slate-900/10 hover:bg-white">
-                            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1">
                               <input
                                 type="checkbox"
                                 [checked]="item.packed"
                                 (change)="togglePackingItem(item.id)"
-                                class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39]"
+                                class="h-5 w-5 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39] lg:h-4 lg:w-4"
                               />
                               <div class="flex min-w-0 flex-col">
                                 <span
@@ -1468,18 +1474,18 @@ type DetailTab =
                               <button
                                 type="button"
                                 (click)="startEditPacking(item)"
-                                class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-slate-900"
+                                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                                 [attr.aria-label]="i18n.t('common.edit') + ' ' + item.name"
                               >
-                                <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+                                <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">edit</mat-icon>
                               </button>
                               <button
                                 type="button"
                                 (click)="removePackingItem(item.id)"
-                                class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-red-500"
+                                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                                 [attr.aria-label]="i18n.t('dashboard.removeAria', {name: item.name})"
                               >
-                                <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+                                <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">delete</mat-icon>
                               </button>
                             </div>
                           </div>
@@ -1524,19 +1530,19 @@ type DetailTab =
                         </select>
 
                         <div
-                          class="flex items-center gap-1.5 rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 px-1.5 py-0.5"
+                          class="flex items-center gap-1 rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 p-0.5"
                           [attr.aria-label]="i18n.t('budget.travelersLabel')"
                         >
                           <button
                             type="button"
                             (click)="stepTravelers(-1)"
                             [disabled]="travelersCount() <= 1"
-                            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-white text-slate-700 shadow-sm transition-colors hover:text-[#d95d39] disabled:cursor-not-allowed disabled:opacity-40"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-700 shadow-sm transition-colors hover:text-[#d95d39] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:h-7 lg:w-7"
                             [attr.aria-label]="i18n.t('budget.decreaseTravelersAria')"
                           >
-                            <mat-icon class="h-[13px] w-[13px] text-[13px]">remove</mat-icon>
+                            <mat-icon class="h-[15px] w-[15px] text-[15px] lg:h-[13px] lg:w-[13px] lg:text-[13px]">remove</mat-icon>
                           </button>
-                          <span class="px-1 font-mono text-[10.5px] font-semibold text-slate-700">
+                          <span class="px-1.5 font-mono text-[10.5px] font-semibold text-slate-700">
                             {{
                               travelersCount() === 1
                                 ? i18n.t('budget.travelerOne')
@@ -1547,10 +1553,10 @@ type DetailTab =
                             type="button"
                             (click)="stepTravelers(1)"
                             [disabled]="travelersCount() >= 99"
-                            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-white text-slate-700 shadow-sm transition-colors hover:text-[#d95d39] disabled:cursor-not-allowed disabled:opacity-40"
+                            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-slate-700 shadow-sm transition-colors hover:text-[#d95d39] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:h-7 lg:w-7"
                             [attr.aria-label]="i18n.t('budget.increaseTravelersAria')"
                           >
-                            <mat-icon class="h-[13px] w-[13px] text-[13px]">add</mat-icon>
+                            <mat-icon class="h-[15px] w-[15px] text-[15px] lg:h-[13px] lg:w-[13px] lg:text-[13px]">add</mat-icon>
                           </button>
                         </div>
                       </div>
@@ -1586,17 +1592,17 @@ type DetailTab =
                               <button
                                 type="button"
                                 (click)="saveBudgetTotal()"
-                                class="cursor-pointer rounded p-0.5 text-[#d95d39] hover:bg-[#d95d39]/10"
+                                class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-[#d95d39] hover:bg-[#d95d39]/10"
                                 [attr.aria-label]="i18n.t('budget.saveBudgetAria')"
                               >
-                                <mat-icon class="h-[16px] w-[16px] text-[16px]">check</mat-icon>
+                                <mat-icon class="h-[18px] w-[18px] text-[18px]">check</mat-icon>
                               </button>
                             </div>
                           } @else {
                             <button
                               type="button"
                               (click)="startEditBudget()"
-                              class="group inline-flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-[#f3f0ea]"
+                              class="group inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 hover:bg-[#f3f0ea]"
                               [attr.aria-label]="i18n.t('budget.editBudgetAria')"
                             >
                               <span class="font-mono text-sm font-medium text-slate-700">
@@ -1932,7 +1938,7 @@ type DetailTab =
                               <button
                                 type="button"
                                 (click)="cancelEditExpense()"
-                                class="cursor-pointer text-xs text-slate-500"
+                                class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"
                               >
                                 {{ i18n.t('common.cancel') }}
                               </button>
@@ -1940,7 +1946,7 @@ type DetailTab =
                                 type="button"
                                 (click)="saveExpenseEdit(expense.id)"
                                 [disabled]="!canSaveExpenseEdit()"
-                                class="cursor-pointer rounded-full bg-slate-900 px-3 py-0.5 text-xs font-semibold text-white disabled:opacity-40"
+                                class="min-h-9 cursor-pointer rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
                               >
                                 {{ i18n.t('common.save') }}
                               </button>
@@ -1974,18 +1980,18 @@ type DetailTab =
                                 <button
                                   type="button"
                                   (click)="startEditExpense(expense)"
-                                  class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-slate-900"
+                                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                                   [attr.aria-label]="i18n.t('common.edit') + ' ' + expense.description"
                                 >
-                                  <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+                                  <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">edit</mat-icon>
                                 </button>
                                 <button
                                   type="button"
                                   (click)="removeExpense(expense.id)"
-                                  class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-red-500"
+                                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                                   [attr.aria-label]="i18n.t('dashboard.removeAria', {name: expense.description})"
                                 >
-                                  <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+                                  <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">delete</mat-icon>
                                 </button>
                               </div>
                             </div>
@@ -2094,9 +2100,9 @@ type DetailTab =
                             <button
                               type="button"
                               (click)="newDocFileInput.click()"
-                              class="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-700 hover:text-[#d95d39]"
+                              class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700 hover:text-[#d95d39]"
                             >
-                              <mat-icon class="h-[15px] w-[15px] text-[15px]">attach_file</mat-icon>
+                              <mat-icon class="h-[16px] w-[16px] text-[16px]">attach_file</mat-icon>
                               <span>{{ i18n.t('docs.attachFile') }}</span>
                             </button>
                             <span class="font-mono text-[9.5px] text-slate-400">
@@ -2113,7 +2119,7 @@ type DetailTab =
                           <button
                             type="button"
                             (click)="cancelAddDocument()"
-                            class="cursor-pointer px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+                            class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"
                           >
                             {{ i18n.t('common.cancel') }}
                           </button>
@@ -2121,7 +2127,7 @@ type DetailTab =
                             type="button"
                             (click)="addDocument()"
                             [disabled]="!newDocTitle().trim() || isSavingDoc()"
-                            class="cursor-pointer rounded-xl bg-slate-900 px-3.5 py-1 text-xs font-semibold text-white hover:bg-[#d95d39] disabled:opacity-40"
+                            class="min-h-9 cursor-pointer rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d95d39] disabled:opacity-40"
                           >
                             {{ i18n.t('common.save') }}
                           </button>
@@ -2200,7 +2206,7 @@ type DetailTab =
                                 <button
                                   type="button"
                                   (click)="removeEditDocAttachment()"
-                                  class="cursor-pointer text-[11px] font-medium text-red-600 hover:underline"
+                                  class="min-h-9 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-500/10"
                                 >
                                   {{ i18n.t('docs.removeFile') }}
                                 </button>
@@ -2216,18 +2222,18 @@ type DetailTab =
                                     </span>
                                   }
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1">
                                   <button
                                     type="button"
                                     (click)="editDocFileInput.click()"
-                                    class="cursor-pointer text-[11px] font-semibold text-slate-700 hover:text-[#d95d39]"
+                                    class="min-h-9 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-900/5 hover:text-[#d95d39]"
                                   >
                                     {{ i18n.t('docs.replaceFile') }}
                                   </button>
                                   <button
                                     type="button"
                                     (click)="removeEditDocAttachment()"
-                                    class="cursor-pointer text-[11px] font-medium text-red-600 hover:underline"
+                                    class="min-h-9 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium text-red-600 hover:bg-red-500/10"
                                   >
                                     {{ i18n.t('docs.removeFile') }}
                                   </button>
@@ -2236,9 +2242,9 @@ type DetailTab =
                                 <button
                                   type="button"
                                   (click)="editDocFileInput.click()"
-                                  class="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-700 hover:text-[#d95d39]"
+                                  class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700 hover:text-[#d95d39]"
                                 >
-                                  <mat-icon class="h-[15px] w-[15px] text-[15px]">attach_file</mat-icon>
+                                  <mat-icon class="h-[16px] w-[16px] text-[16px]">attach_file</mat-icon>
                                   <span>{{ i18n.t('docs.attachFile') }}</span>
                                 </button>
                                 <span class="font-mono text-[9.5px] text-slate-400">
@@ -2255,7 +2261,7 @@ type DetailTab =
                               <button
                                 type="button"
                                 (click)="cancelEditDocument()"
-                                class="cursor-pointer text-xs text-slate-500"
+                                class="min-h-9 cursor-pointer rounded-full px-3.5 py-1.5 text-xs text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"
                               >
                                 {{ i18n.t('common.cancel') }}
                               </button>
@@ -2263,7 +2269,7 @@ type DetailTab =
                                 type="button"
                                 (click)="saveDocumentEdit(doc.id)"
                                 [disabled]="!editDocTitle().trim() || isSavingDoc()"
-                                class="cursor-pointer rounded-full bg-slate-900 px-3 py-0.5 text-xs font-semibold text-white disabled:opacity-40"
+                                class="min-h-9 cursor-pointer rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
                               >
                                 {{ i18n.t('common.save') }}
                               </button>
@@ -2285,18 +2291,18 @@ type DetailTab =
                                   <button
                                     type="button"
                                     (click)="startEditDocument(doc)"
-                                    class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-slate-900"
+                                    class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                                     [attr.aria-label]="i18n.t('common.edit') + ' ' + doc.title"
                                   >
-                                    <mat-icon class="h-[14px] w-[14px] text-[14px]">edit</mat-icon>
+                                    <mat-icon class="h-[15px] w-[15px] text-[15px] lg:h-[14px] lg:w-[14px] lg:text-[14px]">edit</mat-icon>
                                   </button>
                                   <button
                                     type="button"
                                     (click)="removeDocument(doc.id)"
-                                    class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-red-500"
+                                    class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                                     [attr.aria-label]="i18n.t('dashboard.removeAria', {name: doc.title})"
                                   >
-                                    <mat-icon class="h-[14px] w-[14px] text-[14px]">delete</mat-icon>
+                                    <mat-icon class="h-[15px] w-[15px] text-[15px] lg:h-[14px] lg:w-[14px] lg:text-[14px]">delete</mat-icon>
                                   </button>
                                 </div>
                               </div>
@@ -2319,11 +2325,11 @@ type DetailTab =
                                       </span>
                                     }
                                   </div>
-                                  <div class="flex shrink-0 items-center gap-1">
+                                  <div class="flex shrink-0 items-center gap-1.5">
                                     <button
                                       type="button"
                                       (click)="openDocumentPreview(doc)"
-                                      class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#d95d39]"
+                                      class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[10.5px] font-semibold text-white transition-colors hover:bg-[#d95d39] lg:min-h-0 lg:px-2.5 lg:py-0.5 lg:text-[10px]"
                                     >
                                       <mat-icon class="h-[12px] w-[12px] text-[12px]">visibility</mat-icon>
                                       <span>{{ i18n.t('docs.previewAttachment') }}</span>
@@ -2331,7 +2337,7 @@ type DetailTab =
                                     <button
                                       type="button"
                                       (click)="downloadDocumentAttachment(doc)"
-                                      class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-900/12 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition-colors hover:border-slate-900/30 hover:text-slate-950"
+                                      class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-slate-900/12 bg-white px-3 py-1.5 text-[10.5px] font-semibold text-slate-700 transition-colors hover:border-slate-900/30 hover:text-slate-950 lg:min-h-0 lg:px-2 lg:py-0.5 lg:text-[10px]"
                                     >
                                       <mat-icon class="h-[12px] w-[12px] text-[12px]">download</mat-icon>
                                       <span>{{ i18n.t('docs.downloadAttachment') }}</span>
@@ -2349,7 +2355,7 @@ type DetailTab =
                                       <button
                                         type="button"
                                         (click)="copyReference(doc.id, doc.referenceNumber)"
-                                        class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-[#f3f0ea] px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition-colors hover:bg-slate-900 hover:text-white"
+                                        class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-[#f3f0ea] px-3 py-1.5 text-[10.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-900 hover:text-white lg:min-h-0 lg:px-2 lg:py-0.5 lg:text-[10px]"
                                         [attr.aria-label]="i18n.t('common.copy') + ' ' + doc.referenceNumber"
                                       >
                                         <mat-icon class="h-[12px] w-[12px] text-[12px]">
@@ -2364,7 +2370,7 @@ type DetailTab =
                                       [href]="doc.url"
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#d95d39] hover:underline"
+                                      class="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#d95d39] hover:bg-[#d95d39]/10 hover:underline lg:min-h-0 lg:px-0 lg:py-0"
                                     >
                                       <span>{{ i18n.t('common.open') }}</span>
                                       <mat-icon class="h-[12px] w-[12px] text-[12px]">open_in_new</mat-icon>
@@ -2420,18 +2426,18 @@ type DetailTab =
                             <button
                               type="button"
                               (click)="editLink(link.id)"
-                              class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-slate-900"
+                              class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-900/5 hover:text-slate-900 lg:h-8 lg:w-8"
                               [attr.aria-label]="i18n.t('common.edit') + ' ' + link.title"
                             >
-                              <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+                              <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">edit</mat-icon>
                             </button>
                             <button
                               type="button"
                               (click)="removeLink(link.id)"
-                              class="cursor-pointer rounded-lg p-1 text-slate-400 hover:text-red-500"
+                              class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/10 hover:text-red-500 lg:h-8 lg:w-8"
                               [attr.aria-label]="i18n.t('dashboard.removeAria', {name: link.title})"
                             >
-                              <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+                              <mat-icon class="h-[16px] w-[16px] text-[16px] lg:h-[15px] lg:w-[15px] lg:text-[15px]">delete</mat-icon>
                             </button>
                           </div>
                         </div>
@@ -2491,28 +2497,28 @@ type DetailTab =
                             </span>
                           }
                           @if (photo.caption) {
-                            <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100">
+                            <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent p-2.5 opacity-100 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
                               <p class="truncate text-xs font-medium text-white">
                                 {{ photo.caption }}
                               </p>
                             </div>
                           }
-                          <div class="absolute top-2 right-2 flex gap-1 opacity-100 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+                          <div class="absolute top-2 right-2 flex gap-1.5 opacity-100 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
                             <button
                               type="button"
                               (click)="editPhoto(photo.id)"
-                              class="cursor-pointer rounded-full bg-white/90 p-1.5 text-slate-800 shadow-sm backdrop-blur hover:bg-white"
+                              class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-sm backdrop-blur hover:bg-white active:scale-95 lg:h-8 lg:w-8"
                               [attr.aria-label]="i18n.t('photos.editPhotoAria')"
                             >
-                              <mat-icon class="block h-[14px] w-[14px] text-[14px]">edit</mat-icon>
+                              <mat-icon class="block h-[15px] w-[15px] text-[15px] lg:h-[14px] lg:w-[14px] lg:text-[14px]">edit</mat-icon>
                             </button>
                             <button
                               type="button"
                               (click)="removePhoto(photo.id)"
-                              class="cursor-pointer rounded-full bg-white/90 p-1.5 text-red-600 shadow-sm backdrop-blur hover:bg-white"
+                              class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/90 text-red-600 shadow-sm backdrop-blur hover:bg-white active:scale-95 lg:h-8 lg:w-8"
                               [attr.aria-label]="i18n.t('photos.removePhotoAria')"
                             >
-                              <mat-icon class="block h-[14px] w-[14px] text-[14px]">delete</mat-icon>
+                              <mat-icon class="block h-[15px] w-[15px] text-[15px] lg:h-[14px] lg:w-[14px] lg:text-[14px]">delete</mat-icon>
                             </button>
                           </div>
                         </div>
@@ -2531,28 +2537,28 @@ type DetailTab =
             <!-- Collapsed Quick-Tab Dock -->
             <nav
               [attr.aria-label]="i18n.t('details.quickTabsAria')"
-              class="hud-glass hud-enter pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full px-1.5 py-1 sm:gap-1 sm:px-2.5 sm:py-1.5"
+              class="hud-glass hud-enter hud-scrollbar-none pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full px-1.5 py-1 sm:gap-1 sm:px-2.5 sm:py-1.5"
             >
               @for (tab of tabDefinitions; track tab.id) {
                 <button
                   type="button"
                   (click)="openTab(tab.id)"
-                  class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/8 hover:text-[#d95d39] sm:h-8 sm:w-8"
+                  class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-900/8 hover:text-[#d95d39] active:scale-95 lg:h-8 lg:w-8"
                   [title]="i18n.t('details.openTab', {label: i18n.t(tab.labelKey)})"
                   [attr.aria-label]="i18n.t('details.openTab', {label: i18n.t(tab.labelKey)})"
                 >
-                  <mat-icon class="h-[18px] w-[18px] text-[18px]">{{ tab.icon }}</mat-icon>
+                  <mat-icon class="h-[19px] w-[19px] text-[19px] lg:h-[18px] lg:w-[18px] lg:text-[18px]">{{ tab.icon }}</mat-icon>
                 </button>
               }
 
-              <div class="mx-1 h-5 w-px bg-slate-900/10"></div>
+              <div class="mx-1 h-5 w-px shrink-0 bg-slate-900/10"></div>
 
               <app-header-actions />
 
               <button
                 type="button"
                 (click)="isTabsExpanded.set(true)"
-                class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-slate-900 text-[#fcfbf8] transition-colors hover:bg-[#d95d39]"
+                class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-900 text-[#fcfbf8] transition-colors hover:bg-[#d95d39] active:scale-95 lg:h-8 lg:w-8"
                 [title]="i18n.t('details.expandPanelTitle')"
                 [attr.aria-label]="i18n.t('details.expandPanelAria')"
               >
@@ -2583,12 +2589,12 @@ type DetailTab =
             (click)="previewPhoto.set(null)"
             class="fixed inset-0 cursor-default border-0 bg-slate-950/75 backdrop-blur-md"
           ></button>
-          <div class="hud-enter relative z-10 flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-[24px] border border-white/20 bg-slate-950/60 shadow-2xl">
+          <div class="hud-enter relative z-10 flex max-h-[90dvh] max-w-4xl flex-col overflow-hidden rounded-[24px] border border-white/20 bg-slate-950/60 shadow-2xl">
             @if (getPhotoSrc(photo); as src) {
               <img
                 [src]="src"
                 [alt]="photo.caption || i18n.t('details.tripPhotoAlt')"
-                class="max-h-[80vh] w-auto object-contain"
+                class="max-h-[80dvh] w-auto object-contain"
                 referrerpolicy="no-referrer"
               />
             }
@@ -2599,7 +2605,7 @@ type DetailTab =
               <button
                 type="button"
                 (click)="previewPhoto.set(null)"
-                class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+                class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
                 [attr.aria-label]="i18n.t('details.closePreviewAria')"
               >
                 <mat-icon class="h-[18px] w-[18px] text-[18px]">close</mat-icon>
@@ -2623,7 +2629,7 @@ type DetailTab =
             (click)="closeDocumentPreview()"
             class="fixed inset-0 cursor-default border-0 bg-slate-950/75 backdrop-blur-md"
           ></button>
-          <div class="hud-enter relative z-10 flex h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] border border-white/15 bg-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
+          <div class="hud-enter relative z-10 flex h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] border border-white/15 bg-slate-900 shadow-2xl dark:bg-slate-900 dark:text-white">
             <div class="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/80 px-5 py-3 text-white">
               <div class="min-w-0">
                 <p class="truncate text-sm font-semibold">{{ doc.title }}</p>
@@ -2657,7 +2663,7 @@ type DetailTab =
                 <button
                   type="button"
                   (click)="closeDocumentPreview()"
-                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+                  class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
                   [attr.aria-label]="i18n.t('details.closePreviewAria')"
                 >
                   <mat-icon class="h-[18px] w-[18px] text-[18px]">close</mat-icon>
@@ -3523,6 +3529,10 @@ export class TripDetailsComponent implements OnDestroy {
   }
 
   protected focusStopOnMap(loc: Location): void {
+    if (this.viewportWidth() < 1024) {
+      this.isDossierCollapsed.set(true);
+      this.isTabsExpanded.set(false);
+    }
     this.stopFocusSeq += 1;
     this.focusedStopCoordinate.set({
       lat: loc.lat,
@@ -3705,6 +3715,10 @@ export class TripDetailsComponent implements OnDestroy {
   }
 
   protected focusCoordinateOnMap(lat: number, lng: number, zoom = 14): void {
+    if (this.viewportWidth() < 1024) {
+      this.isDossierCollapsed.set(true);
+      this.isTabsExpanded.set(false);
+    }
     this.stopFocusSeq += 1;
     this.focusedStopCoordinate.set({lat, lng, zoom, seq: this.stopFocusSeq});
   }

@@ -12,14 +12,14 @@ import {TripService} from '../../services/trip.service';
       <div
         role="status"
         aria-live="polite"
-        class="no-print hud-glass-elevated hud-enter fixed bottom-16 left-1/2 z-[115] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full py-2 pr-2 pl-4 text-xs text-slate-900"
+        class="no-print hud-glass-elevated hud-enter fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-[115] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-full py-1.5 pr-1.5 pl-4 text-xs text-slate-900"
       >
         <span class="truncate font-medium">{{ toast.message }}</span>
         @if (toast.canUndo) {
           <button
             type="button"
             (click)="tripService.undoLastAction()"
-            class="shrink-0 cursor-pointer rounded-full bg-slate-900 px-3 py-1 font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39]"
+            class="min-h-9 shrink-0 cursor-pointer rounded-full bg-slate-900 px-3.5 py-1.5 font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39] active:scale-95"
           >
             {{ i18n.t('common.undo') }}
           </button>
@@ -27,10 +27,10 @@ import {TripService} from '../../services/trip.service';
         <button
           type="button"
           (click)="tripService.dismissToast()"
-          class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/8 hover:text-slate-800"
+          class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/8 hover:text-slate-800 active:scale-95"
           [attr.aria-label]="i18n.t('common.dismissNotification')"
         >
-          <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>
+          <mat-icon class="h-[16px] w-[16px] text-[16px]">close</mat-icon>
         </button>
       </div>
     }
