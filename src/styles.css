@@ -1,0 +1,540 @@
+/* Global styles and Cartographer's Glass design system */
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@custom-variant dark (&:is(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces", "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --hud-surface: rgba(252, 251, 248, 0.86);
+  --hud-surface-strong: rgba(255, 254, 251, 0.94);
+  --hud-surface-subtle: rgba(243, 240, 234, 0.78);
+  --hud-ink: #111827;
+  --hud-ink-muted: #4b5563;
+  --hud-ink-subtle: #6b7280;
+  --hud-accent: #d95d39;
+  --hud-obsidian: #0f172a;
+  --hud-border: rgba(15, 23, 42, 0.09);
+  --hud-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.14), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+  --hud-shadow-lg: 0 20px 48px -12px rgba(15, 23, 42, 0.22), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+}
+
+html.dark {
+  color-scheme: dark;
+  --hud-surface: rgba(13, 19, 34, 0.84);
+  --hud-surface-strong: rgba(15, 23, 42, 0.94);
+  --hud-surface-subtle: rgba(30, 41, 59, 0.78);
+  --hud-ink: #f1f5f9;
+  --hud-ink-muted: #94a3b8;
+  --hud-ink-subtle: #64748b;
+  --hud-accent: #e06a46;
+  --hud-obsidian: #f1f5f9;
+  --hud-border: rgba(148, 163, 184, 0.16);
+  --hud-shadow: 0 16px 38px -10px rgba(2, 6, 23, 0.62), 0 2px 8px -1px rgba(2, 6, 23, 0.42);
+  --hud-shadow-lg: 0 24px 56px -12px rgba(2, 6, 23, 0.78), 0 4px 16px -2px rgba(2, 6, 23, 0.52);
+}
+
+/* Bridge Google Fonts / Angular Material unlayered icon sizes into @layer utilities */
+@layer base {
+  .material-icons,
+  mat-icon.mat-icon {
+    font-size: 24px;
+    width: 1em;
+    height: 1em;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.material-icons {
+  font-size: revert-layer;
+  line-height: revert-layer;
+  display: revert-layer;
+}
+
+mat-icon.mat-icon {
+  width: revert-layer;
+  height: revert-layer;
+  font-size: revert-layer;
+  line-height: revert-layer;
+  display: revert-layer;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #f6f4ef;
+  color: var(--hud-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hud-glass {
+  background-color: var(--hud-surface);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.hud-glass-elevated {
+  background-color: var(--hud-surface-strong);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.hud-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.hud-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hud-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(15, 23, 42, 0.16);
+  border-radius: 9999px;
+}
+
+.hud-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 23, 42, 0.28);
+}
+
+@keyframes hudEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hud-enter {
+  animation: hudEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-enter {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* MapLibre popup & attribution polish */
+.maplibregl-popup {
+  z-index: 60;
+}
+
+.maplibregl-popup-content {
+  padding: 0;
+  border-radius: 1rem;
+  background-color: var(--hud-surface-strong);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: var(--hud-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--hud-border);
+  font-family: var(--font-sans);
+  color: var(--hud-ink);
+}
+
+.maplibregl-popup-tip {
+  border-top-color: var(--hud-surface-strong);
+  border-bottom-color: var(--hud-surface-strong);
+}
+
+.maplibregl-popup-close-button {
+  padding: 3px 8px;
+  font-size: 16px;
+  color: var(--hud-ink-subtle);
+  border-radius: 0 1rem 0 0.5rem;
+}
+
+.maplibregl-popup-close-button:hover {
+  background-color: var(--hud-surface-subtle);
+  color: var(--hud-ink);
+}
+
+.maplibregl-ctrl-attrib {
+  background-color: rgba(252, 251, 248, 0.78) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hud-border);
+  border-radius: 9999px !important;
+  margin: 0 8px 6px 0 !important;
+  padding: 2px 10px !important;
+  font-family: var(--font-sans);
+  font-size: 10px !important;
+  color: var(--hud-ink-muted) !important;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact.maplibregl-compact-show {
+  padding-right: 30px !important;
+}
+
+.tripocarto-marker-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+.tripocarto-marker-wrapper:has(.tripocarto-marker-dot--highlighted) {
+  z-index: 5;
+}
+
+.tripocarto-marker-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.34);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, box-shadow 180ms ease;
+}
+
+.tripocarto-marker-wrapper:hover .tripocarto-marker-dot {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.65), 0 4px 10px rgba(15, 23, 42, 0.38);
+}
+
+.tripocarto-marker-dot--focused {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 4px rgba(217, 93, 57, 0.28), 0 2px 8px rgba(15, 23, 42, 0.42);
+}
+
+.tripocarto-marker-dot--highlighted {
+  transform: scale(1.38);
+  box-shadow: 0 0 0 5px rgba(217, 93, 57, 0.38), 0 4px 12px rgba(15, 23, 42, 0.45);
+}
+
+.tripocarto-marker-dot--dimmed {
+  opacity: 0.35;
+}
+
+.tripocarto-activity-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.tripocarto-activity-wrapper:has(.tripocarto-activity-pin--active) {
+  z-index: 8;
+}
+
+.tripocarto-activity-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 2.5px solid #d95d39;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.28);
+  font-family: var(--font-mono);
+  font-size: 0;
+  font-weight: 700;
+  line-height: 1;
+  color: #fcfbf8;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, width 160ms ease, height 160ms ease, background-color 160ms ease;
+}
+
+.tripocarto-activity-wrapper:hover .tripocarto-activity-pin {
+  transform: scale(1.22);
+}
+
+.tripocarto-activity-pin--active {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  background-color: #0f172a;
+  border-width: 2px;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.18), 0 3px 8px rgba(15, 23, 42, 0.38);
+}
+
+.tripocarto-activity-pin--dimmed {
+  opacity: 0.28;
+}
+
+/* Cartographer's Night Glass overrides */
+html.dark body {
+  background-color: #0b1120;
+  color: var(--hud-ink);
+}
+
+html.dark .hud-glass {
+  box-shadow: var(--hud-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.dark .hud-glass-elevated {
+  box-shadow: var(--hud-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html.dark .hud-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.28);
+}
+
+html.dark .hud-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.45);
+}
+
+html.dark .maplibregl-popup-content {
+  box-shadow: var(--hud-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.dark .maplibregl-popup-tip {
+  border-top-color: var(--hud-surface-strong);
+  border-bottom-color: var(--hud-surface-strong);
+  border-left-color: var(--hud-surface-strong);
+  border-right-color: var(--hud-surface-strong);
+}
+
+html.dark .maplibregl-ctrl-attrib {
+  background-color: rgba(15, 23, 42, 0.78) !important;
+  color: #94a3b8 !important;
+}
+
+html.dark .maplibregl-ctrl-attrib a {
+  color: #cbd5e1 !important;
+}
+
+html.dark .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+  opacity: 0.75;
+}
+
+.tripocarto-map--dark .tripocarto-activity-pin {
+  background-color: #0f172a;
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.6);
+}
+
+.tripocarto-map--dark .tripocarto-activity-pin--active {
+  background-color: #f8fafc;
+  color: #0f172a;
+  border-color: #0f172a !important;
+  box-shadow: 0 0 0 3px rgba(248, 250, 252, 0.28), 0 3px 10px rgba(2, 6, 23, 0.65);
+}
+
+html.dark .prose:not(.tripocarto-print-sheet *) {
+  --tw-prose-body: #cbd5e1;
+  --tw-prose-headings: #f8fafc;
+  --tw-prose-lead: #94a3b8;
+  --tw-prose-links: #f28564;
+  --tw-prose-bold: #f8fafc;
+  --tw-prose-counters: #94a3b8;
+  --tw-prose-bullets: #64748b;
+  --tw-prose-hr: rgba(148, 163, 184, 0.2);
+  --tw-prose-quotes: #e2e8f0;
+  --tw-prose-quote-borders: rgba(217, 93, 57, 0.5);
+  --tw-prose-code: #f8fafc;
+  --tw-prose-pre-code: #e2e8f0;
+  --tw-prose-pre-bg: #0b1120;
+  --tw-prose-th-borders: rgba(148, 163, 184, 0.25);
+  --tw-prose-td-borders: rgba(148, 163, 184, 0.15);
+}
+
+@layer utilities {
+  /* Surfaces */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-white, .bg-\[\#fcfbf8\]) {
+    background-color: #162033;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-white\/90, .bg-white\/85) {
+    background-color: rgba(22, 32, 51, 0.9);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-white\/80, .bg-white\/75, .bg-white\/70) {
+    background-color: rgba(22, 32, 51, 0.8);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-white\/60, .bg-white\/50, .bg-white\/45) {
+    background-color: rgba(22, 32, 51, 0.62);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-\[\#f6f4ef\], .bg-\[\#f3f0ea\]) {
+    background-color: #0f172a;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-\[\#f6f4ef\]\/60, .bg-\[\#f6f4ef\]\/45, .bg-\[\#f3f0ea\]\/80, .bg-\[\#f3f0ea\]\/70, .bg-\[\#f3f0ea\]\/60, .bg-\[\#f3f0ea\]\/55, .bg-\[\#f3f0ea\]\/50) {
+    background-color: rgba(30, 41, 59, 0.65);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-slate-50, .bg-slate-100) {
+    background-color: #1e293b;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-slate-200\/80, .bg-slate-300) {
+    background-color: #334155;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.bg-slate-900\/5, .bg-slate-900\/6, .bg-slate-900\/8, .bg-slate-900\/10, .bg-slate-900\/15) {
+    background-color: rgba(148, 163, 184, 0.14);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .bg-amber-50 {
+    background-color: rgba(245, 158, 11, 0.14);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .bg-red-50 {
+    background-color: rgba(239, 68, 68, 0.14);
+  }
+
+  /* Primary obsidian CTAs & active pills */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .bg-slate-900 {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .bg-slate-900.hover\:bg-\[\#d95d39\]:hover {
+    background-color: #d95d39;
+    color: #ffffff;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .hover\:bg-slate-900:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
+  /* Borders & rings */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.border-slate-900\/6, .border-slate-900\/8, .border-slate-100) {
+    border-color: rgba(148, 163, 184, 0.13);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.border-slate-900\/10, .border-slate-900\/12, .border-slate-200) {
+    border-color: rgba(148, 163, 184, 0.19);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.border-slate-900\/15, .border-slate-300, .border-slate-400) {
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .border-slate-900 {
+    border-color: #e2e8f0;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .border-white {
+    border-color: #0f172a;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .ring-white {
+    --tw-ring-color: #0f172a;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.ring-slate-900\/8, .ring-slate-900\/20) {
+    --tw-ring-color: rgba(148, 163, 184, 0.28);
+  }
+
+  /* Ink hierarchy */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-slate-950, .text-slate-900) {
+    color: #f8fafc;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-slate-800 {
+    color: #e2e8f0;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-slate-700 {
+    color: #cbd5e1;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-slate-600, .text-slate-500) {
+    color: #94a3b8;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-slate-400 {
+    color: #64748b;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-slate-300 {
+    color: #475569;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .placeholder\:text-slate-400::placeholder {
+    color: #64748b;
+  }
+
+  /* Semantic & accent contrast boost */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-\[\#b84323\] {
+    color: #f28564;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-emerald-700, .text-emerald-800) {
+    color: #34d399;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-amber-700, .text-amber-800, .text-amber-900) {
+    color: #fbbf24;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-teal-700, .text-teal-800, .text-teal-900) {
+    color: #2dd4bf;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-teal-700\/80, .text-teal-700\/90) {
+    color: rgba(45, 212, 191, 0.88);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.text-red-600, .text-red-700) {
+    color: #f87171;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-blue-600 {
+    color: #60a5fa;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .text-sky-600 {
+    color: #38bdf8;
+  }
+
+  /* Hover & focus states */
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.hover\:bg-white, .hover\:bg-white\/90, .hover\:bg-\[\#f3f0ea\], .hover\:bg-\[\#f3f0ea\]\/70, .hover\:bg-slate-200, .hover\:bg-slate-300):hover {
+    background-color: rgba(51, 65, 85, 0.85);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.hover\:bg-slate-900\/5, .hover\:bg-slate-900\/6, .hover\:bg-slate-900\/8):hover {
+    background-color: rgba(148, 163, 184, 0.14);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .hover\:bg-blue-50:hover {
+    background-color: rgba(59, 130, 246, 0.16);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .hover\:bg-red-50:hover {
+    background-color: rgba(239, 68, 68, 0.16);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.hover\:border-slate-900\/10, .hover\:border-slate-900\/12, .hover\:border-slate-900\/18, .hover\:border-slate-900\/20, .hover\:border-slate-900\/25, .hover\:border-slate-900\/30):hover {
+    border-color: rgba(148, 163, 184, 0.34);
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.hover\:text-slate-950, .hover\:text-slate-900, .hover\:text-slate-800):hover {
+    color: #f8fafc;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) :is(.hover\:text-slate-700, .hover\:text-slate-600, .hover\:text-slate-500):hover {
+    color: #cbd5e1;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .focus\:bg-white:focus {
+    background-color: #1e293b;
+  }
+  :where(html.dark) :where(:not(.tripocarto-print-sheet, .tripocarto-print-sheet *)) .focus\:border-slate-900\/30:focus {
+    border-color: rgba(148, 163, 184, 0.45);
+  }
+}
+
+/* Editorial Print / PDF Dossier Styles */
+@media print {
+  @page {
+    margin: 14mm;
+    size: auto;
+  }
+
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .tripocarto-print-sheet {
+    display: block !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
