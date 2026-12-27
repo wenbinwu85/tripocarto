@@ -1,5 +1,5 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
-import {of} from 'rxjs';
+import {Subject, of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   GeocodingResult,
@@ -174,13 +174,107 @@ describe('TripMapSearchBarComponent', () => {
     fixture.detectChanges();
 
     expect(toggleBtn!.getAttribute('aria-expanded')).toBe('true');
-    expect(getSearchInput()).not.toBeNull();
+    const expandedInput = getSearchInput();
+    expect(expandedInput).not.toBeNull();
+    expect(document.activeElement).toBe(expandedInput);
 
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
     fixture.detectChanges();
 
     expect(getSearchInput()).toBeNull();
     expect(toggleBtn!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('cancels pending searchAll on Escape and outside click without reopening dropdown or keeping spinner', () => {
+    const pendingEscape$ = new Subject<GeocodingResult[]>();
+    searchAllSpy.mockReturnValueOnce(pendingEscape$);
+
+    typeQuery('Kyoto');
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+
+    expect(searchAllSpy).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('mat-icon.animate-spin')).not.toBeNull();
+
+    // Dismiss via Escape while request is pending
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('mat-icon.animate-spin')).toBeNull();
+
+    pendingEscape$.next(MOCK_RESULTS);
+    pendingEscape$.complete();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+
+    // Re-search the same query and dismiss via outside click while pending
+    const pendingOutside$ = new Subject<GeocodingResult[]>();
+    searchAllSpy.mockReturnValueOnce(pendingOutside$);
+
+    typeQuery('Kyoto');
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+
+    expect(searchAllSpy).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('mat-icon.animate-spin')).not.toBeNull();
+
+    document.body.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('mat-icon.animate-spin')).toBeNull();
+
+    pendingOutside$.next(MOCK_RESULTS);
+    pendingOutside$.complete();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+
+    // Dismiss before debounce expires: searchAll should not be called
+    typeQuery('Osaka');
+    vi.advanceTimersByTime(150);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+    expect(searchAllSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('aligns compact mode to trailing edge and keeps targeting banner unobstructed below expanded popover', () => {
+    const cancelSpy = vi.fn();
+    fixture.componentInstance.cancelTargeting.subscribe(cancelSpy);
+
+    const label = 'Click map or search to pin hotel for Tokyo';
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('pinTargetingLabel', label);
+    fixture.detectChanges();
+
+    const outer = fixture.nativeElement.firstElementChild as HTMLElement;
+    expect(outer.classList.contains('items-end')).toBe(true);
+    expect(outer.classList.contains('items-center')).toBe(false);
+
+    const toggleBtn = fixture.nativeElement.querySelector(
+      `button[aria-label="${i18n.t('mapSearch.openSearchAria')}"]`,
+    ) as HTMLButtonElement;
+    toggleBtn.click();
+    fixture.detectChanges();
+
+    const searchContainer = fixture.nativeElement.querySelector(
+      '[role="search"]',
+    ) as HTMLElement;
+    const banner = fixture.nativeElement.querySelector(
+      '[role="status"]',
+    ) as HTMLElement;
+
+    expect(searchContainer.classList.contains('relative')).toBe(true);
+    expect(searchContainer.classList.contains('absolute')).toBe(false);
+    expect(
+      searchContainer.compareDocumentPosition(banner) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const cancelBtn = Array.from(banner.querySelectorAll('button')).find(btn =>
+      btn.textContent?.includes(i18n.t('common.cancel')),
+    );
+    expect(cancelBtn).toBeDefined();
+    cancelBtn!.click();
+    fixture.detectChanges();
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
   });
 
   it('renders terracotta targeting status banner when pinTargetingLabel is set and emits cancelTargeting', () => {

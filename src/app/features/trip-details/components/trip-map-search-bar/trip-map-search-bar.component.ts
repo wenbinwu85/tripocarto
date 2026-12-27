@@ -3,7 +3,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   PLATFORM_ID,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -14,14 +16,16 @@ import {
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {MatIconModule} from '@angular/material/icon';
 import {
+  NEVER,
   Subject,
   catchError,
-  debounceTime,
   distinctUntilChanged,
   map,
+  merge,
   of,
   switchMap,
   tap,
+  timer,
 } from 'rxjs';
 import {
   GeocodingResult,
@@ -41,34 +45,39 @@ let nextDropdownId = 0;
     '(document:keydown.escape)': 'onEscape()',
   },
   template: `
-    <div class="relative flex flex-col items-center gap-2">
-      <div [class]="compact() ? 'relative' : 'w-full'">
-        @if (compact()) {
-          <button
-            type="button"
-            (click)="isExpanded() ? collapseSearch() : expandSearch()"
-            [attr.aria-label]="i18n.t('mapSearch.openSearchAria')"
-            [attr.aria-expanded]="isExpanded()"
-            [attr.title]="i18n.t('mapSearch.openSearchAria')"
-            [class]="
-              isExpanded()
-                ? 'hud-glass flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[#d95d39] transition-colors focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40'
-                : 'hud-glass flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:text-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40'
-            "
-          >
-            <mat-icon class="h-[20px] w-[20px] text-[20px]">search</mat-icon>
-          </button>
-        }
+    <div
+      [class]="
+        compact()
+          ? 'relative flex flex-col items-end gap-2'
+          : 'relative flex flex-col items-center gap-2'
+      "
+    >
+      @if (compact()) {
+        <button
+          type="button"
+          (click)="isExpanded() ? collapseSearch() : expandSearch()"
+          [attr.aria-label]="i18n.t('mapSearch.openSearchAria')"
+          [attr.aria-expanded]="isExpanded()"
+          [attr.title]="i18n.t('mapSearch.openSearchAria')"
+          [class]="
+            isExpanded()
+              ? 'hud-glass flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[#d95d39] transition-colors focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40'
+              : 'hud-glass flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:text-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40'
+          "
+        >
+          <mat-icon class="h-[20px] w-[20px] text-[20px]">search</mat-icon>
+        </button>
+      }
 
-        @if (!compact() || isExpanded()) {
-          <div
-            role="search"
-            [class]="
-              compact()
-                ? 'hud-enter absolute top-full right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))]'
-                : 'relative w-full'
-            "
-          >
+      @if (!compact() || isExpanded()) {
+        <div
+          role="search"
+          [class]="
+            compact()
+              ? 'hud-enter relative z-40 w-[min(22rem,calc(100vw-2rem))]'
+              : 'relative w-full'
+          "
+        >
             <div
               class="hud-glass flex min-h-11 items-center gap-2 rounded-full px-3.5 transition-shadow focus-within:border-[#d95d39] focus-within:ring-2 focus-within:ring-[#d95d39]/25"
             >
@@ -157,7 +166,6 @@ let nextDropdownId = 0;
             }
           </div>
         }
-      </div>
 
       @if (pinTargetingLabel(); as label) {
         <div
@@ -197,6 +205,7 @@ export class TripMapSearchBarComponent {
   readonly i18n = inject(I18nService);
   private readonly geocodingService = inject(GeocodingService);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private readonly searchInput =
@@ -220,27 +229,32 @@ export class TripMapSearchBarComponent {
   );
 
   private readonly search$ = new Subject<string>();
+  private readonly cancelSearch$ = new Subject<void>();
 
   constructor() {
-    this.search$
+    merge(
+      this.search$.pipe(map(raw => raw.trim())),
+      this.cancelSearch$.pipe(map(() => null)),
+    )
       .pipe(
-        map(raw => raw.trim()),
-        debounceTime(300),
+        switchMap(q =>
+          q === null ? of(null) : timer(300).pipe(map(() => q)),
+        ),
         distinctUntilChanged(),
         tap(q => {
-          const valid = q.length >= 2;
+          const valid = q !== null && q.length >= 2;
           this.isSearching.set(valid);
-          if (!valid) {
+          if (q !== null && !valid) {
             this.hasSearched.set(false);
             this.isDropdownOpen.set(false);
           }
         }),
         switchMap(q =>
-          q.length >= 2
+          q !== null && q.length >= 2
             ? this.geocodingService
                 .searchAll(q, this.biasCoord() ?? undefined)
                 .pipe(catchError(() => of([])))
-            : of([]),
+            : NEVER,
         ),
         takeUntilDestroyed(),
       )
@@ -256,15 +270,18 @@ export class TripMapSearchBarComponent {
   protected expandSearch(): void {
     this.isExpanded.set(true);
     if (this.isBrowser) {
-      queueMicrotask(() => {
-        this.searchInput()?.nativeElement.focus();
-      });
+      afterNextRender(
+        () => {
+          this.searchInput()?.nativeElement.focus();
+        },
+        {injector: this.injector},
+      );
     }
   }
 
   protected collapseSearch(): void {
     this.isExpanded.set(false);
-    this.isDropdownOpen.set(false);
+    this.cancelPendingSearch();
   }
 
   protected onQueryInput(event: Event): void {
@@ -272,9 +289,9 @@ export class TripMapSearchBarComponent {
     this.query.set(value);
     if (value.trim().length < 2) {
       this.results.set([]);
-      this.isSearching.set(false);
       this.hasSearched.set(false);
-      this.isDropdownOpen.set(false);
+      this.cancelPendingSearch();
+      return;
     }
     this.search$.next(value);
   }
@@ -291,10 +308,8 @@ export class TripMapSearchBarComponent {
   protected clearSearch(): void {
     this.query.set('');
     this.results.set([]);
-    this.isSearching.set(false);
     this.hasSearched.set(false);
-    this.isDropdownOpen.set(false);
-    this.search$.next('');
+    this.cancelPendingSearch();
     if (this.isBrowser) {
       this.searchInput()?.nativeElement.focus();
     }
@@ -304,10 +319,8 @@ export class TripMapSearchBarComponent {
     this.placeSelected.emit(result);
     this.query.set('');
     this.results.set([]);
-    this.isSearching.set(false);
     this.hasSearched.set(false);
-    this.isDropdownOpen.set(false);
-    this.search$.next('');
+    this.cancelPendingSearch();
     if (this.compact()) {
       this.isExpanded.set(false);
     }
@@ -332,9 +345,7 @@ export class TripMapSearchBarComponent {
       this.collapseSearch();
       return;
     }
-    if (this.isDropdownOpen()) {
-      this.isDropdownOpen.set(false);
-    }
+    this.cancelPendingSearch();
   }
 
   protected onDocumentClick(event: Event): void {
@@ -343,10 +354,16 @@ export class TripMapSearchBarComponent {
       target instanceof Node &&
       !this.elementRef.nativeElement.contains(target)
     ) {
-      this.isDropdownOpen.set(false);
+      this.cancelPendingSearch();
       if (this.compact() && this.isExpanded()) {
         this.isExpanded.set(false);
       }
     }
+  }
+
+  private cancelPendingSearch(): void {
+    this.isSearching.set(false);
+    this.isDropdownOpen.set(false);
+    this.cancelSearch$.next();
   }
 }
