@@ -21,6 +21,18 @@ export interface FocusedCoordinate {
   zoom?: number;
 }
 
+export interface DraftPin {
+  lat: number;
+  lng: number;
+  label?: string;
+}
+
+export interface ActivityMarkerSelectEvent {
+  containerKind: 'day' | 'ideas';
+  containerId: string;
+  activityId: string;
+}
+
 export interface RouteLineFeature {
   type: 'Feature';
   properties: {
@@ -48,6 +60,7 @@ export const ROUTES_PLANNED_LAYER_ID = 'tripocarto-routes-planned';
 export const ROUTES_FLIGHT_LAYER_ID = 'tripocarto-routes-flight';
 export const ACTIVITY_CONNECTORS_SOURCE_ID = 'tripocarto-activity-connectors';
 export const ACTIVITY_SPOKES_LAYER_ID = 'tripocarto-activity-spokes';
+export const ACTIVITY_CHAIN_CASING_LAYER_ID = 'tripocarto-activity-chain-casing';
 export const ACTIVITY_CHAIN_LAYER_ID = 'tripocarto-activity-chain';
 export const COUNTRIES_SOURCE_ID = 'tripocarto-countries-source';
 export const COUNTRIES_FILL_LAYER_ID = 'tripocarto-countries-fill';
@@ -55,6 +68,8 @@ export const COUNTRIES_OUTLINE_LAYER_ID = 'tripocarto-countries-outline';
 export const MAPLIBRE_CSS_LINK_ID = 'maplibre-gl-css';
 export const MAX_UNCACHED_LEGS_PER_SYNC = 6;
 export const GEODESIC_THRESHOLD_KM = 200;
+export const DAY_PATH_WALK_MAX_KM = 3;
+export const DAY_PATH_DRIVE_MAX_KM = 120;
 export const DEFAULT_STOP_FOCUS_ZOOM = 13;
 
 const ESRI_ATTRIBUTION =
@@ -171,13 +186,20 @@ export function buildLocationsSignature(
   bucketLists: BucketList[],
 ): string {
   const tripPart = trips
-    .map(
-      trip =>
-        `${trip.id}:` +
-        trip.locations
-          .map(loc => `${loc.id}@${loc.lat},${loc.lng}#${loc.order}`)
-          .join(';'),
-    )
+    .map(trip => {
+      const stopsPart = trip.stops
+        .map((stop, index) => {
+          const stayPart = stop.stay
+            ? `~${stop.stay.lat},${stop.stay.lng}`
+            : '';
+          return `${stop.id}@${stop.lat},${stop.lng}#${index}${stayPart}`;
+        })
+        .join(';');
+      const legsPart = trip.legs
+        .map(leg => `${leg.fromStopId}>${leg.toStopId}:${leg.mode ?? ''}`)
+        .join(';');
+      return `${trip.id}:${stopsPart}[${legsPart}]`;
+    })
     .join('|');
   const bucketPart = bucketLists
     .map(

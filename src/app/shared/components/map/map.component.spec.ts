@@ -5,12 +5,22 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Trip} from '../../../core/models/trip.model';
+import {I18nService} from '../../../core/services/i18n.service';
+import {ActivityPinItem} from '../../../core/utils/activity-map.utils';
+import {deriveTripSchedule} from '../../../core/utils/trip-schedule.utils';
+import {
+  buildActivityPopupHtml,
+  buildHotelPopupHtml,
+  buildTripPopupHtml,
+} from './map-popups';
 import {
   DEFAULT_STOP_FOCUS_ZOOM,
+  type DraftPin,
   type FocusedCoordinate,
   MapComponent,
   type MapFitPadding,
 } from './map.component';
+import {buildLocationsSignature} from './map.types';
 
 interface FakeMap {
   flyTo: ReturnType<typeof vi.fn>;
@@ -41,7 +51,10 @@ class FakeLngLatBounds {
 }
 
 class FakePopup {
-  setHTML(): this {
+  html = '';
+
+  setHTML(html: string): this {
+    this.html = html;
     return this;
   }
 
@@ -54,8 +67,20 @@ class FakePopup {
   }
 }
 
+const createdMarkers: FakeMarker[] = [];
+
 class FakeMarker {
-  setLngLat(): this {
+  element?: HTMLElement;
+  lngLat: [number, number] | null = null;
+  removed = false;
+
+  constructor(options?: {element?: HTMLElement}) {
+    this.element = options?.element;
+    createdMarkers.push(this);
+  }
+
+  setLngLat(coord: [number, number]): this {
+    this.lngLat = coord;
     return this;
   }
 
@@ -67,8 +92,12 @@ class FakeMarker {
     return this;
   }
 
+  getElement(): HTMLElement | undefined {
+    return this.element;
+  }
+
   remove(): void {
-    // No-op for unit tests
+    this.removed = true;
   }
 }
 
@@ -91,27 +120,77 @@ function createSampleTrip(overrides: Partial<Trip> = {}): Trip {
     name: 'Midwest Loop',
     description: 'Road trip',
     status: 'planned',
+    startDate: '2027-06-10',
     color: '#d95d39',
-    locations: [
+    stops: [
       {
         id: 'stop-1',
         name: 'Columbus, OH',
         lat: 39.9612,
         lng: -82.9988,
-        order: 0,
+        stay: {
+          name: 'Hotel LeVeque',
+          lat: 39.9625,
+          lng: -83.0031,
+          address: '50 W Broad St',
+        },
+        days: [
+          {
+            id: 'day-1',
+            title: 'Downtown',
+            activities: [
+              {
+                id: 'act-1',
+                title: 'Short North Stroll',
+                category: 'sight',
+                time: '10:00',
+                durationMinutes: 90,
+                notes: 'Coffee & galleries',
+                place: {
+                  name: 'Short North Arts District',
+                  lat: 39.974,
+                  lng: -83.003,
+                },
+              },
+            ],
+          },
+        ],
+        ideas: [
+          {
+            id: 'idea-1',
+            title: 'Franklin Park Conservatory',
+            category: 'sight',
+            place: {
+              name: 'Franklin Park',
+              lat: 39.9655,
+              lng: -82.9532,
+            },
+          },
+        ],
       },
       {
         id: 'stop-2',
         name: 'St. Louis, MO',
         lat: 38.627,
         lng: -90.1994,
-        order: 1,
+        days: [{id: 'day-2', activities: []}],
+        ideas: [],
+      },
+    ],
+    legs: [
+      {
+        id: 'leg-1',
+        fromStopId: 'stop-1',
+        toStopId: 'stop-2',
+        mode: 'drive',
       },
     ],
     notes: '',
     links: [],
     photos: [],
-    itinerary: [],
+    packingList: [],
+    budget: {total: 0, expenses: []},
+    documents: [],
     ...overrides,
   };
 }
@@ -123,6 +202,7 @@ describe('MapComponent stop focus behavior', () => {
   let currentZoom: number;
 
   beforeEach(async () => {
+    createdMarkers.length = 0;
     localStorage.clear();
     currentZoom = 5;
     fakeMap = {
@@ -353,5 +433,195 @@ describe('MapComponent stop focus behavior', () => {
         absolutePadding: true,
       }),
     );
+  });
+
+  it('toggles tripocarto-map--targeting class and manages draft ghost pin marker', () => {
+    const wrapper = fixture.nativeElement.querySelector(
+      'div.relative.h-full.w-full',
+    ) as HTMLDivElement;
+    expect(wrapper.classList.contains('tripocarto-map--targeting')).toBe(false);
+
+    fixture.componentRef.setInput('pinTargetingMode', true);
+    fixture.detectChanges();
+    expect(wrapper.classList.contains('tripocarto-map--targeting')).toBe(true);
+
+    const draft: DraftPin = {lat: 35.68, lng: 139.76, label: 'Draft spot'};
+    fixture.componentRef.setInput('draftPin', draft);
+    fixture.detectChanges();
+    const draftMarker = createdMarkers.find(m =>
+      m.element?.classList.contains('tripocarto-draft-wrapper'),
+    );
+    expect(draftMarker).toBeDefined();
+    expect(draftMarker?.lngLat).toEqual([139.76, 35.68]);
+    expect(draftMarker?.removed).toBe(false);
+
+    fixture.componentRef.setInput('draftPin', {
+      lat: 35.69,
+      lng: 139.77,
+      label: 'Moved spot',
+    });
+    fixture.detectChanges();
+    expect(draftMarker?.lngLat).toEqual([139.77, 35.69]);
+
+    fixture.componentRef.setInput('draftPin', null);
+    fixture.detectChanges();
+    expect(draftMarker?.removed).toBe(true);
+  });
+});
+
+describe('map-popups and buildLocationsSignature (v3)', () => {
+  let i18n: I18nService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    i18n = TestBed.inject(I18nService);
+  });
+
+  it('buildTripPopupHtml renders View Trip link in dashboard mode and escapes HTML', () => {
+    const trip = createSampleTrip({
+      name: 'Trip <script>alert(1)</script>',
+      description: 'Desc "quoted"',
+    });
+    const stopSchedule = deriveTripSchedule(trip).stops[0];
+
+    const html = buildTripPopupHtml(trip, stopSchedule, '', i18n, false);
+    expect(html).toContain('js-view-trip-link');
+    expect(html).not.toContain('js-focus-stop-in-rail');
+    expect(html).not.toContain('js-add-stop-activity');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('Desc &quot;quoted&quot;');
+  });
+
+  it('buildTripPopupHtml renders in-trip stop summary, hotel, counts, and action buttons', () => {
+    const trip = createSampleTrip();
+    trip.stops[0].stay = {
+      name: 'Hotel <IMG src=x onerror=alert(1)>',
+      lat: 39.9625,
+      lng: -83.0031,
+    };
+    const stopSchedule = deriveTripSchedule(trip).stops[0];
+
+    const html = buildTripPopupHtml(trip, stopSchedule, '', i18n, true);
+    expect(html).not.toContain('js-view-trip-link');
+    expect(html).toContain('js-focus-stop-in-rail');
+    expect(html).toContain('js-add-stop-activity');
+    expect(html).toContain('Hotel &lt;IMG src=x onerror=alert(1)&gt;');
+    expect(html).toContain('1 night');
+    expect(html).toContain('1 activity');
+    expect(html).toContain('1 idea');
+    expect(html).toContain('View in Journey');
+    expect(html).toContain('Add activity here');
+  });
+
+  it('buildActivityPopupHtml renders day activity metadata and jump button', () => {
+    const trip = createSampleTrip();
+    const stop = trip.stops[0];
+    const act = stop.days[0].activities[0];
+    const pin: ActivityPinItem = {
+      activity: {
+        ...act,
+        title: 'Museum <b>Tour</b>',
+        notes: 'Bring <id>',
+        place: act.place!,
+      },
+      activityId: act.id,
+      containerKind: 'day',
+      containerId: 'day-1',
+      category: 'sight',
+      dayId: 'day-1',
+      dayDate: '2027-06-10',
+      dayNumber: 1,
+      orderInDay: 1,
+      parentStop: stop,
+      anchorCoord: stop.stay!,
+      spokeAnchor: stop.stay!,
+      tripId: trip.id,
+      color: '#d95d39',
+    };
+
+    const html = buildActivityPopupHtml(pin, i18n);
+    expect(html).toContain('Day 1');
+    expect(html).toContain('Sight');
+    expect(html).toContain('10:00');
+    expect(html).toContain('1h 30m');
+    expect(html).toContain('Museum &lt;b&gt;Tour&lt;/b&gt;');
+    expect(html).toContain('Bring &lt;id&gt;');
+    expect(html).toContain('Short North Arts District');
+    expect(html).toContain('js-jump-to-activity');
+    expect(html).toContain('View in itinerary');
+  });
+
+  it('buildActivityPopupHtml renders idea badge for unscheduled stop ideas', () => {
+    const trip = createSampleTrip();
+    const stop = trip.stops[0];
+    const idea = stop.ideas[0];
+    const pin: ActivityPinItem = {
+      activity: {...idea, place: idea.place!},
+      activityId: idea.id,
+      containerKind: 'ideas',
+      containerId: stop.id,
+      category: 'food',
+      dayId: null,
+      dayDate: null,
+      dayNumber: null,
+      orderInDay: null,
+      parentStop: stop,
+      anchorCoord: stop.stay!,
+      spokeAnchor: stop.stay!,
+      tripId: trip.id,
+      color: '#d95d39',
+    };
+
+    const html = buildActivityPopupHtml(pin, i18n);
+    expect(html).toContain('Idea');
+    expect(html).toContain('Food');
+    expect(html).not.toContain('Day 1');
+    expect(html).toContain('js-jump-to-activity');
+  });
+
+  it('buildHotelPopupHtml renders hotel badge, address, stop name, and escapes HTML', () => {
+    const trip = createSampleTrip();
+    trip.stops[0].stay = {
+      name: 'Grand & Co <Hotel>',
+      lat: 39.9625,
+      lng: -83.0031,
+      address: '1 Main St "Suite A"',
+    };
+
+    const html = buildHotelPopupHtml(trip.stops[0], i18n);
+    expect(html).toContain('Hotel');
+    expect(html).toContain('Grand &amp; Co &lt;Hotel&gt;');
+    expect(html).toContain('1 Main St &quot;Suite A&quot;');
+    expect(html).toContain('Columbus, OH');
+  });
+
+  it('buildLocationsSignature hashes stop coords, order, stay coords, and leg modes', () => {
+    const base = createSampleTrip();
+    const baseSig = buildLocationsSignature([base], []);
+
+    // Non-route metadata change keeps signature identical
+    const notesChanged = createSampleTrip({notes: 'Different notes'});
+    expect(buildLocationsSignature([notesChanged], [])).toBe(baseSig);
+
+    // Stay coordinate change invalidates signature
+    const stayMoved = createSampleTrip();
+    stayMoved.stops[0].stay = {
+      ...stayMoved.stops[0].stay!,
+      lat: 39.99,
+    };
+    expect(buildLocationsSignature([stayMoved], [])).not.toBe(baseSig);
+
+    // Leg mode change invalidates signature
+    const legChanged = createSampleTrip();
+    legChanged.legs[0].mode = 'flight';
+    expect(buildLocationsSignature([legChanged], [])).not.toBe(baseSig);
+
+    // Stop reorder invalidates signature
+    const reordered = createSampleTrip();
+    reordered.stops = [reordered.stops[1], reordered.stops[0]];
+    expect(buildLocationsSignature([reordered], [])).not.toBe(baseSig);
   });
 });

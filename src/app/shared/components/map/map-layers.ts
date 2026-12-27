@@ -6,6 +6,7 @@ import {
   resolveBeforeOverlayLayerId,
 } from '../../../core/utils/map-style.utils';
 import {
+  ACTIVITY_CHAIN_CASING_LAYER_ID,
   ACTIVITY_CHAIN_LAYER_ID,
   ACTIVITY_CONNECTORS_SOURCE_ID,
   ACTIVITY_SPOKES_LAYER_ID,
@@ -92,12 +93,22 @@ export function syncActivityConnectorLayersOnMap(
   forceStyleReady = false,
 ): void {
   const chainColor = isDarkBasemap ? '#f8fafc' : '#0f172a';
+  const chainCasingColor = isDarkBasemap
+    ? 'rgba(15, 23, 42, 0.85)'
+    : 'rgba(255, 255, 255, 0.9)';
   const existingSource = map.getSource(ACTIVITY_CONNECTORS_SOURCE_ID) as
     | MapLibreGL.GeoJSONSource
     | undefined;
 
   if (existingSource) {
     existingSource.setData(data);
+    if (map.getLayer(ACTIVITY_CHAIN_CASING_LAYER_ID)) {
+      map.setPaintProperty(
+        ACTIVITY_CHAIN_CASING_LAYER_ID,
+        'line-color',
+        chainCasingColor,
+      );
+    }
     if (map.getLayer(ACTIVITY_CHAIN_LAYER_ID)) {
       map.setPaintProperty(ACTIVITY_CHAIN_LAYER_ID, 'line-color', chainColor);
     }
@@ -134,6 +145,19 @@ export function syncActivityConnectorLayersOnMap(
   );
 
   map.addLayer({
+    id: ACTIVITY_CHAIN_CASING_LAYER_ID,
+    type: 'line',
+    source: ACTIVITY_CONNECTORS_SOURCE_ID,
+    filter: ['==', ['get', 'kind'], 'day-chain'],
+    layout: {'line-cap': 'round', 'line-join': 'round'},
+    paint: {
+      'line-color': chainCasingColor,
+      'line-width': 5.5,
+      'line-opacity': 0.85,
+    },
+  });
+
+  map.addLayer({
     id: ACTIVITY_CHAIN_LAYER_ID,
     type: 'line',
     source: ACTIVITY_CONNECTORS_SOURCE_ID,
@@ -141,8 +165,8 @@ export function syncActivityConnectorLayersOnMap(
     layout: {'line-cap': 'round', 'line-join': 'round'},
     paint: {
       'line-color': chainColor,
-      'line-width': 2.75,
-      'line-opacity': 0.9,
+      'line-width': 3,
+      'line-opacity': 0.94,
     },
   });
 }

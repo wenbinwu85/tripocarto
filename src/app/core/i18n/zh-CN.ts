@@ -127,6 +127,10 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'map.viewInItinerary': '在日程中查看',
   'map.ideaBadge': '灵感',
   'map.hotelBadge': '酒店',
+  'map.activityCountOne': '1 项活动',
+  'map.activitiesCount': '{count} 项活动',
+  'map.ideaCountOne': '1 个灵感',
+  'map.ideasCount': '{count} 个灵感',
 
   // Dashboard
   'dashboard.railAria': '程图导航栏',

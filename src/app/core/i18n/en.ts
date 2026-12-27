@@ -128,6 +128,10 @@ export const EN_MESSAGES = {
   'map.viewInItinerary': 'View in itinerary',
   'map.ideaBadge': 'Idea',
   'map.hotelBadge': 'Hotel',
+  'map.activityCountOne': '1 activity',
+  'map.activitiesCount': '{count} activities',
+  'map.ideaCountOne': '1 idea',
+  'map.ideasCount': '{count} ideas',
 
   // Dashboard
   'dashboard.railAria': 'Travel atlas navigation',

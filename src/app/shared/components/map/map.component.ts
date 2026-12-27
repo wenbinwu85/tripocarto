@@ -25,13 +25,16 @@ import {UnitsService} from '../../../core/services/units.service';
 import {WeatherService} from '../../../core/services/weather.service';
 import {
   buildActivityConnectorGeoJson,
+  buildActivitySegmentKey,
   collectTripActivityPins,
+  collectTripHotelPins,
 } from '../../../core/utils/activity-map.utils';
 import {
   buildGeodesicCoordinates,
   haversineDistanceKm,
 } from '../../../core/utils/geo.utils';
 import {sanitizeHexColor} from '../../../core/utils/sanitize.utils';
+import {deriveTripSchedule} from '../../../core/utils/trip-schedule.utils';
 import {
   applyMapLabelLanguageOnMap,
   hideCountryOverlay,
@@ -43,14 +46,19 @@ import {
   buildActivityPopupHtml,
   buildBucketPopupHtml,
   buildForecastWeatherHtml,
+  buildHotelPopupHtml,
   buildLoadingWeatherHtml,
   buildTripPopupHtml,
   buildUnavailableWeatherHtml,
 } from './map-popups';
 import {
+  type ActivityMarkerSelectEvent,
   BASEMAP_OPTIONS,
   type BasemapStyle,
+  DAY_PATH_DRIVE_MAX_KM,
+  DAY_PATH_WALK_MAX_KM,
   DEFAULT_STOP_FOCUS_ZOOM,
+  type DraftPin,
   type FocusedCoordinate,
   GEODESIC_THRESHOLD_KM,
   MAPLIBRE_CSS_LINK_ID,
@@ -66,9 +74,13 @@ import {
   isBasemapStyle,
 } from './map.types';
 
+const DISTINCT_POINT_KM = 0.05;
+
 export {
   DEFAULT_STOP_FOCUS_ZOOM,
+  type ActivityMarkerSelectEvent,
   type BasemapStyle,
+  type DraftPin,
   type FocusedCoordinate,
   type MapFitPadding,
 };
@@ -110,8 +122,15 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly plannedCountryCodes = input<string[]>([]);
   readonly showActivityPins = input<boolean>(false);
   readonly activeItineraryDayId = input<string | null>(null);
+  readonly inTripDetailMode = input<boolean>(false);
+  readonly draftPin = input<DraftPin | null>(null);
+  readonly pinTargetingMode = input<boolean>(false);
 
   readonly mapClick = output<{lat: number; lng: number}>();
+  readonly stopMarkerSelect = output<string>();
+  readonly stopAddActivity = output<string>();
+  readonly activityMarkerSelect = output<ActivityMarkerSelectEvent>();
+  readonly centerChange = output<{lat: number; lng: number}>();
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly routingService = inject(RoutingService);
@@ -173,19 +192,25 @@ export class MapComponent implements OnInit, OnDestroy {
     lngLat: [number, number];
   }[] = [];
 
+  private hotelMarkers: MapLibreGL.Marker[] = [];
+
   private activityMarkers: {
     marker: MapLibreGL.Marker;
     pinEl: HTMLDivElement;
-    dayId: string;
-    orderInDay: number;
+    containerKind: 'day' | 'ideas';
+    dayId: string | null;
+    orderInDay: number | null;
     lngLat: [number, number];
   }[] = [];
+
+  private draftMarker: MapLibreGL.Marker | null = null;
 
   private lastTripsRef: Trip[] | null = null;
   private lastBucketListsRef: BucketList[] | null = null;
   private lastCoordinateSeq: number | null = null;
   private lastActiveDayId: string | null = null;
   private lastShowActivityPins = false;
+  private lastInTripDetailMode = false;
   private lastLocale = this.i18n.locale();
   private lastTempUnit = this.units.temperatureUnit();
   private hasInitializedFocus = false;
@@ -230,6 +255,7 @@ export class MapComponent implements OnInit, OnDestroy {
       const focusId = this.focusedTripId();
       const padding = this.fitPadding();
       const showPins = this.showActivityPins();
+      const inDetail = this.inTripDetailMode();
 
       if (!ready || !this.map || !isPlatformBrowser(this.platformId)) {
         return;
@@ -239,6 +265,7 @@ export class MapComponent implements OnInit, OnDestroy {
         this.lastTripsRef !== currentTrips ||
         this.lastBucketListsRef !== currentBucketLists;
       const showPinsChanged = this.lastShowActivityPins !== showPins;
+      const inDetailChanged = this.lastInTripDetailMode !== inDetail;
       const focusIdChanged =
         !this.hasInitializedFocus || this.lastFocusedTripId !== focusId;
       const paddingChanged =
@@ -248,11 +275,12 @@ export class MapComponent implements OnInit, OnDestroy {
         this.lastFitPadding.bottomRight[0] !== padding.bottomRight[0] ||
         this.lastFitPadding.bottomRight[1] !== padding.bottomRight[1];
 
-      if (dataChanged || showPinsChanged) {
+      if (dataChanged || showPinsChanged || inDetailChanged) {
         this.renderMarkers(currentTrips, currentBucketLists);
         this.lastTripsRef = currentTrips;
         this.lastBucketListsRef = currentBucketLists;
         this.lastShowActivityPins = showPins;
+        this.lastInTripDetailMode = inDetail;
       }
 
       const locationsSignature = dataChanged
@@ -401,6 +429,15 @@ export class MapComponent implements OnInit, OnDestroy {
         padding: this.clampPadding(this.fitPadding()),
       });
     });
+
+    effect(() => {
+      const ready = this.mapReady();
+      const pin = this.draftPin();
+      if (!ready || !this.map || !isPlatformBrowser(this.platformId)) {
+        return;
+      }
+      this.syncDraftMarker(pin);
+    });
   }
 
   ngOnInit(): void {
@@ -416,6 +453,8 @@ export class MapComponent implements OnInit, OnDestroy {
     this.clearWeatherSubscriptions();
     this.clearRouteSubscriptions();
     this.clearMarkers();
+    this.draftMarker?.remove();
+    this.draftMarker = null;
     this.map?.remove();
     this.map = null;
   }
@@ -564,11 +603,17 @@ export class MapComponent implements OnInit, OnDestroy {
       const center = map.getCenter();
       this.centerCoords.set({lat: center.lat, lng: center.lng});
     };
+    const handleMoveEnd = () => {
+      const center = map.getCenter();
+      const coords = {lat: center.lat, lng: center.lng};
+      this.centerCoords.set(coords);
+      this.centerChange.emit(coords);
+    };
     const syncZoom = () => {
       this.currentZoom.set(map.getZoom());
     };
     map.on('move', syncCenter);
-    map.on('moveend', syncCenter);
+    map.on('moveend', handleMoveEnd);
     map.on('zoom', syncZoom);
     map.on('zoomend', syncZoom);
 
@@ -603,19 +648,21 @@ export class MapComponent implements OnInit, OnDestroy {
     let scheduledUncachedLegs = 0;
 
     for (const trip of trips) {
-      if (trip.locations.length < 2) continue;
+      if (trip.stops.length < 2) continue;
 
-      const sortedLocations = [...trip.locations].sort(
-        (a, b) => a.order - b.order,
-      );
       const isFocused = focusId === trip.id;
       const isDimmed = focusId !== null && !isFocused;
       const color = sanitizeHexColor(trip.color);
+      const legByPair = new Map<string, Trip['legs'][number]>();
+      for (const leg of trip.legs) {
+        legByPair.set(`${leg.fromStopId}->${leg.toStopId}`, leg);
+      }
 
-      for (let i = 1; i < sortedLocations.length; i++) {
-        const from = sortedLocations[i - 1];
-        const to = sortedLocations[i];
-        const mode = to.transportMode;
+      for (let i = 1; i < trip.stops.length; i++) {
+        const from = trip.stops[i - 1];
+        const to = trip.stops[i];
+        const leg = legByPair.get(`${from.id}->${to.id}`);
+        const mode = leg?.mode;
         let coordinates: [number, number][];
         let styleKind: 'solid' | 'planned' | 'flight';
 
@@ -767,6 +814,87 @@ export class MapComponent implements OnInit, OnDestroy {
     this.inFlightWeather.clear();
   }
 
+  private buildActiveDaySegmentGeometries(
+    trip: Trip,
+    activeDayId: string,
+  ): Map<string, [number, number][]> {
+    const segmentGeometries = new Map<string, [number, number][]>();
+    const activePins = collectTripActivityPins(trip).filter(
+      pin => pin.containerKind === 'day' && pin.dayId === activeDayId,
+    );
+    if (activePins.length === 0) return segmentGeometries;
+
+    const first = activePins[0];
+    const waypoints: {lat: number; lng: number}[] = [];
+    const startAnchor = first.spokeAnchor ?? first.anchorCoord;
+    if (
+      startAnchor &&
+      haversineDistanceKm(startAnchor, first.activity.place) > DISTINCT_POINT_KM
+    ) {
+      waypoints.push({lat: startAnchor.lat, lng: startAnchor.lng});
+    }
+    for (const pin of activePins) {
+      const prev = waypoints.at(-1);
+      if (
+        !prev ||
+        haversineDistanceKm(prev, pin.activity.place) > DISTINCT_POINT_KM
+      ) {
+        waypoints.push({
+          lat: pin.activity.place.lat,
+          lng: pin.activity.place.lng,
+        });
+      }
+    }
+
+    let scheduledUncachedLegs = 0;
+    for (let i = 1; i < waypoints.length; i++) {
+      const from = waypoints[i - 1];
+      const to = waypoints[i];
+      const distKm = haversineDistanceKm(from, to);
+      if (
+        !Number.isFinite(distKm) ||
+        distKm <= DISTINCT_POINT_KM ||
+        distKm > DAY_PATH_DRIVE_MAX_KM
+      ) {
+        continue;
+      }
+
+      const mode: 'walk' | 'drive' =
+        distKm <= DAY_PATH_WALK_MAX_KM ? 'walk' : 'drive';
+      const segKey = buildActivitySegmentKey(from, to);
+      const cached = this.routingService.getCachedLegRoute(from, to, mode);
+      if (cached) {
+        segmentGeometries.set(segKey, cached.coordinates);
+        continue;
+      }
+
+      const reqKey = `day:${mode}:${segKey}`;
+      if (
+        scheduledUncachedLegs < MAX_UNCACHED_LEGS_PER_SYNC &&
+        !this.pendingRouteKeys.has(reqKey)
+      ) {
+        scheduledUncachedLegs += 1;
+        this.pendingRouteKeys.add(reqKey);
+        const sub = this.routingService.getLegRoute(from, to, mode).subscribe({
+          next: route => {
+            this.pendingRouteKeys.delete(reqKey);
+            this.routeSubscriptions.delete(sub);
+            if (route && !this.destroyed) {
+              this.syncActivityConnectorLayers();
+            }
+          },
+          error: () => {
+            this.pendingRouteKeys.delete(reqKey);
+            this.routeSubscriptions.delete(sub);
+          },
+        });
+        this.routeSubscriptions.add(sub);
+      }
+    }
+
+    return segmentGeometries;
+  }
+
   private syncActivityConnectorLayers(forceStyleReady = false): void {
     if (!this.map) return;
     const focusId = this.focusedTripId();
@@ -774,8 +902,17 @@ export class MapComponent implements OnInit, OnDestroy {
       this.showActivityPins() && focusId
         ? this.trips().find(t => t.id === focusId)
         : undefined;
+    const activeDayId = this.activeItineraryDayId();
+    const segmentGeometries =
+      focusedTrip && activeDayId
+        ? this.buildActiveDaySegmentGeometries(focusedTrip, activeDayId)
+        : undefined;
     const data = focusedTrip
-      ? buildActivityConnectorGeoJson(focusedTrip, this.activeItineraryDayId())
+      ? buildActivityConnectorGeoJson(
+          focusedTrip,
+          activeDayId,
+          segmentGeometries,
+        )
       : {type: 'FeatureCollection' as const, features: []};
     syncActivityConnectorLayersOnMap(
       this.map,
@@ -788,11 +925,15 @@ export class MapComponent implements OnInit, OnDestroy {
   private applyActivityMarkerStyles(): void {
     const activeDayId = this.activeItineraryDayId();
     for (const entry of this.activityMarkers) {
-      const isActive = activeDayId !== null && entry.dayId === activeDayId;
-      const isDimmed = activeDayId !== null && entry.dayId !== activeDayId;
+      const isActive =
+        activeDayId !== null &&
+        entry.containerKind === 'day' &&
+        entry.dayId === activeDayId;
+      const isDimmed = activeDayId !== null && !isActive;
       entry.pinEl.classList.toggle('tripocarto-activity-pin--active', isActive);
       entry.pinEl.classList.toggle('tripocarto-activity-pin--dimmed', isDimmed);
-      entry.pinEl.textContent = isActive ? String(entry.orderInDay) : '';
+      entry.pinEl.textContent =
+        isActive && entry.orderInDay !== null ? String(entry.orderInDay) : '';
     }
   }
 
@@ -805,7 +946,7 @@ export class MapComponent implements OnInit, OnDestroy {
     let count = 0;
 
     for (const entry of this.activityMarkers) {
-      if (entry.dayId === dayId) {
+      if (entry.containerKind === 'day' && entry.dayId === dayId) {
         bounds.extend(entry.lngLat);
         count += 1;
       }
@@ -836,26 +977,112 @@ export class MapComponent implements OnInit, OnDestroy {
       entry.marker.remove();
     }
     this.markers = [];
+    for (const marker of this.hotelMarkers) {
+      marker.remove();
+    }
+    this.hotelMarkers = [];
     for (const entry of this.activityMarkers) {
       entry.marker.remove();
     }
     this.activityMarkers = [];
   }
 
-  private bindTripLinkNavigation(
+  private syncDraftMarker(pin: DraftPin | null): void {
+    const map = this.map;
+    const maplibregl = this.maplibregl;
+    if (!map || !maplibregl) return;
+
+    if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) {
+      this.draftMarker?.remove();
+      this.draftMarker = null;
+      return;
+    }
+
+    const lngLat: [number, number] = [pin.lng, pin.lat];
+    if (this.draftMarker) {
+      this.draftMarker.setLngLat(lngLat);
+      const el = this.draftMarker.getElement?.();
+      if (el) {
+        el.title = pin.label ?? '';
+        el.setAttribute('aria-label', pin.label ?? '');
+      }
+      return;
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'tripocarto-draft-wrapper';
+    if (pin.label) {
+      wrapper.title = pin.label;
+      wrapper.setAttribute('aria-label', pin.label);
+    }
+
+    const dot = document.createElement('div');
+    dot.className = 'tripocarto-draft-pin';
+    wrapper.appendChild(dot);
+
+    this.draftMarker = new maplibregl.Marker({element: wrapper})
+      .setLngLat(lngLat)
+      .addTo(map);
+  }
+
+  private bindTripPopupActions(
     popup: MapLibreGL.Popup,
     tripId: string,
+    stopId: string,
   ): void {
-    const link = popup.getElement()?.querySelector('.js-view-trip-link') as
-      | HTMLAnchorElement
-      | null
-      | undefined;
-    if (!link) return;
-    link.onclick = (event: MouseEvent) => {
+    const root = popup.getElement?.();
+    if (!root) return;
+
+    const link = root.querySelector(
+      '.js-view-trip-link',
+    ) as HTMLAnchorElement | null;
+    if (link) {
+      link.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.remove();
+        void this.router.navigate(['/trip', tripId]);
+      };
+    }
+
+    const focusBtn = root.querySelector(
+      '.js-focus-stop-in-rail',
+    ) as HTMLButtonElement | null;
+    if (focusBtn) {
+      focusBtn.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.remove();
+        this.stopMarkerSelect.emit(stopId);
+      };
+    }
+
+    const addBtn = root.querySelector(
+      '.js-add-stop-activity',
+    ) as HTMLButtonElement | null;
+    if (addBtn) {
+      addBtn.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.remove();
+        this.stopAddActivity.emit(stopId);
+      };
+    }
+  }
+
+  private bindActivityPopupAction(
+    popup: MapLibreGL.Popup,
+    payload: ActivityMarkerSelectEvent,
+  ): void {
+    const btn = popup
+      .getElement?.()
+      ?.querySelector('.js-jump-to-activity') as HTMLButtonElement | null | undefined;
+    if (!btn) return;
+    btn.onclick = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
       popup.remove();
-      void this.router.navigate(['/trip', tripId]);
+      this.activityMarkerSelect.emit(payload);
     };
   }
 
@@ -869,49 +1096,70 @@ export class MapComponent implements OnInit, OnDestroy {
 
     const loadingWeatherHtml = buildLoadingWeatherHtml(this.i18n);
     const unavailableWeatherHtml = buildUnavailableWeatherHtml(this.i18n);
+    const inDetail = this.inTripDetailMode();
 
     for (const trip of trips) {
-      if (trip.locations.length === 0) continue;
+      if (trip.stops.length === 0) continue;
       const tripColor = sanitizeHexColor(trip.color);
-      const sortedLocations = [...trip.locations].sort(
-        (a, b) => a.order - b.order,
-      );
+      const schedule = deriveTripSchedule(trip);
 
-      for (const loc of sortedLocations) {
+      for (const stopSchedule of schedule.stops) {
+        const stop = stopSchedule.stop;
         const wrapper = document.createElement('div');
         wrapper.className = 'tripocarto-marker-wrapper';
-        wrapper.title = `${loc.name} (${trip.name})`;
-        wrapper.setAttribute('aria-label', `${loc.name} (${trip.name})`);
+        wrapper.title = `${stop.name} (${trip.name})`;
+        wrapper.setAttribute('aria-label', `${stop.name} (${trip.name})`);
 
         const dot = document.createElement('div');
-        dot.className = 'tripocarto-marker-dot';
+        dot.className = inDetail
+          ? 'tripocarto-marker-dot tripocarto-marker-dot--numbered'
+          : 'tripocarto-marker-dot';
         dot.style.backgroundColor = tripColor;
+        if (inDetail) {
+          dot.textContent = String(stopSchedule.stopIndex + 1);
+        }
         wrapper.appendChild(dot);
 
         const tempUnit = this.units.temperatureUnit();
-        const cacheKey = `${this.i18n.locale()}:${tempUnit}:${loc.lat.toFixed(4)},${loc.lng.toFixed(4)}`;
+        const cacheKey = `${this.i18n.locale()}:${tempUnit}:${stop.lat.toFixed(4)},${stop.lng.toFixed(4)}`;
         const initialWeatherHtml =
           this.weatherHtmlCache.get(cacheKey) ?? loadingWeatherHtml;
 
         const popup = new maplibregl.Popup({
           offset: 14,
-          maxWidth: '260px',
-        }).setHTML(buildTripPopupHtml(trip, loc, initialWeatherHtml, this.i18n));
+          maxWidth: '275px',
+        }).setHTML(
+          buildTripPopupHtml(
+            trip,
+            stopSchedule,
+            initialWeatherHtml,
+            this.i18n,
+            inDetail,
+          ),
+        );
 
         popup.on('open', () => {
           const cached = this.weatherHtmlCache.get(cacheKey);
           if (cached) {
-            popup.setHTML(buildTripPopupHtml(trip, loc, cached, this.i18n));
-            this.bindTripLinkNavigation(popup, trip.id);
+            popup.setHTML(
+              buildTripPopupHtml(
+                trip,
+                stopSchedule,
+                cached,
+                this.i18n,
+                inDetail,
+              ),
+            );
+            this.bindTripPopupActions(popup, trip.id, stop.id);
             return;
           }
 
-          this.bindTripLinkNavigation(popup, trip.id);
+          this.bindTripPopupActions(popup, trip.id, stop.id);
           if (this.inFlightWeather.has(cacheKey)) return;
 
           this.inFlightWeather.add(cacheKey);
           const sub = this.weatherService
-            .get7DayForecast(loc.lat, loc.lng)
+            .get7DayForecast(stop.lat, stop.lng)
             .subscribe({
               next: forecast => {
                 this.inFlightWeather.delete(cacheKey);
@@ -928,10 +1176,16 @@ export class MapComponent implements OnInit, OnDestroy {
                 this.weatherHtmlCache.set(cacheKey, weatherHtml);
                 if (!this.destroyed) {
                   popup.setHTML(
-                    buildTripPopupHtml(trip, loc, weatherHtml, this.i18n),
+                    buildTripPopupHtml(
+                      trip,
+                      stopSchedule,
+                      weatherHtml,
+                      this.i18n,
+                      inDetail,
+                    ),
                   );
                   if (popup.isOpen()) {
-                    this.bindTripLinkNavigation(popup, trip.id);
+                    this.bindTripPopupActions(popup, trip.id, stop.id);
                   }
                 }
               },
@@ -943,13 +1197,14 @@ export class MapComponent implements OnInit, OnDestroy {
                   popup.setHTML(
                     buildTripPopupHtml(
                       trip,
-                      loc,
+                      stopSchedule,
                       unavailableWeatherHtml,
                       this.i18n,
+                      inDetail,
                     ),
                   );
                   if (popup.isOpen()) {
-                    this.bindTripLinkNavigation(popup, trip.id);
+                    this.bindTripPopupActions(popup, trip.id, stop.id);
                   }
                 }
               },
@@ -958,7 +1213,7 @@ export class MapComponent implements OnInit, OnDestroy {
           this.weatherSubscriptions.add(sub);
         });
 
-        const lngLat: [number, number] = [loc.lng, loc.lat];
+        const lngLat: [number, number] = [stop.lng, stop.lat];
         const marker = new maplibregl.Marker({element: wrapper})
           .setLngLat(lngLat)
           .setPopup(popup)
@@ -968,7 +1223,7 @@ export class MapComponent implements OnInit, OnDestroy {
           marker,
           dot,
           tripId: trip.id,
-          locationId: loc.id,
+          locationId: stop.id,
           isBucketList: false,
           lngLat,
         });
@@ -1011,31 +1266,80 @@ export class MapComponent implements OnInit, OnDestroy {
     }
 
     const focusId = this.focusedTripId();
-    const focusedTrip =
-      this.showActivityPins() && focusId
-        ? trips.find(t => t.id === focusId)
-        : undefined;
-    if (focusedTrip) {
+    const focusedTrip = focusId
+      ? trips.find(t => t.id === focusId)
+      : undefined;
+
+    if (focusedTrip && (this.showActivityPins() || inDetail)) {
+      const hotelLabel = this.i18n.t('map.hotelBadge');
+      for (const hotelPin of collectTripHotelPins(focusedTrip)) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'tripocarto-hotel-wrapper';
+        const ariaLabel = `${hotelPin.stay.name} (${hotelLabel})`;
+        wrapper.title = ariaLabel;
+        wrapper.setAttribute('aria-label', ariaLabel);
+
+        const pinEl = document.createElement('div');
+        pinEl.className = 'tripocarto-hotel-pin';
+        const icon = document.createElement('span');
+        icon.className = 'material-icons';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = 'hotel';
+        pinEl.appendChild(icon);
+        wrapper.appendChild(pinEl);
+
+        const popup = new maplibregl.Popup({
+          offset: 14,
+          maxWidth: '260px',
+        }).setHTML(buildHotelPopupHtml(hotelPin.stop, this.i18n));
+
+        const marker = new maplibregl.Marker({element: wrapper})
+          .setLngLat([hotelPin.stay.lng, hotelPin.stay.lat])
+          .setPopup(popup)
+          .addTo(map);
+
+        this.hotelMarkers.push(marker);
+      }
+    }
+
+    if (focusedTrip && this.showActivityPins()) {
       for (const pin of collectTripActivityPins(focusedTrip)) {
         const wrapper = document.createElement('div');
         wrapper.className = 'tripocarto-activity-wrapper';
         wrapper.title = pin.activity.title;
+        const badgeText =
+          pin.containerKind === 'ideas'
+            ? this.i18n.t('map.ideaBadge')
+            : this.i18n.t('map.activityDayBadge', {day: pin.dayNumber ?? 1});
         wrapper.setAttribute(
           'aria-label',
-          `${pin.activity.title} (${this.i18n.t('map.activityDayBadge', {day: pin.dayIndex})})`,
+          `${pin.activity.title} (${badgeText})`,
         );
 
         const pinEl = document.createElement('div');
-        pinEl.className = 'tripocarto-activity-pin';
-        pinEl.style.borderColor = pin.color;
+        pinEl.className =
+          pin.containerKind === 'ideas'
+            ? `tripocarto-activity-pin tripocarto-activity-pin--${pin.category} tripocarto-idea-pin`
+            : `tripocarto-activity-pin tripocarto-activity-pin--${pin.category}`;
         wrapper.appendChild(pinEl);
 
         const popup = new maplibregl.Popup({
           offset: 12,
-          maxWidth: '260px',
+          maxWidth: '265px',
         }).setHTML(buildActivityPopupHtml(pin, this.i18n));
 
-        const lngLat: [number, number] = [pin.activity.lng, pin.activity.lat];
+        popup.on('open', () => {
+          this.bindActivityPopupAction(popup, {
+            containerKind: pin.containerKind,
+            containerId: pin.containerId,
+            activityId: pin.activityId,
+          });
+        });
+
+        const lngLat: [number, number] = [
+          pin.activity.place.lng,
+          pin.activity.place.lat,
+        ];
         const marker = new maplibregl.Marker({element: wrapper})
           .setLngLat(lngLat)
           .setPopup(popup)
@@ -1044,6 +1348,7 @@ export class MapComponent implements OnInit, OnDestroy {
         this.activityMarkers.push({
           marker,
           pinEl,
+          containerKind: pin.containerKind,
           dayId: pin.dayId,
           orderInDay: pin.orderInDay,
           lngLat,
