@@ -1,151 +1,233 @@
-# Tripocarto — Stops & Itinerary UX Redesign Specification
+# Tripocarto — Stops & Itinerary Full `v3` Redesign Specification
 
 **Date:** 2026-12-27
 **Status:** Ready for Approval
-**Scope:** Trip Details workspace layout, Map-First quick-plotting canvas, Unified Stop-to-Day Journey Rail, Nights-driven Stop ↔ Day synchronization, Geocoding enhancements, Trip Creation Wizard Step 2 polish, and enriched bilingual sample trips.
+**Schema Version:** `tripocarto:v3` (clean breaking upgrade; no `v2` backward-compatibility shims)
+**Scope:** Sequence-first `v3` domain schema & storage, Map-First Quick-Plotter Canvas, Unified Stop-to-Day Journey Rail with per-stop Ideas tray, first-class `RouteLeg`s, typed activities with hotel anchors & durations, intra-day OSRM routing, cross-tab Doc/Expense links, updated Trip/Stop modals & print/ICS exporters, and enriched bilingual `v3` sample trips.
 
 ---
 
 ## 1. Intent & Why
 
-In the current Tripocarto implementation, **Route Stops** (`TripRouteTimelineComponent` in the left dossier rail) and **Day-by-Day Activities** (`TripItineraryTabComponent` inside a collapsed right drawer) live in two disconnected UI silos:
+In the previous `v2` architecture, Route Stops (`Location`), itinerary days (`ItineraryDay`), transport legs (`Location.transportMode`), and venue pins lived in disconnected silos with calendar dates duplicated across three places (`trip.startDate/endDate`, `loc.arrivalDate/departureDate`, `day.date`). That caused spatial separation (left Stops rail vs. collapsed right Itinerary drawer), modal-heavy stop authoring, manual stop-dropdown linking, broken undated planning, brittle date-cascading edge cases, and isolated Docs/Expenses.
 
-- On desktop, stops and activities sit on opposite edges of the screen with one-way highlighting; on mobile (`< 1024px`), they cannot be seen together at all.
-- Adding or editing stops forces a full modal (`LocationFormModalComponent`) that exposes raw latitude/longitude inputs, does not chain stay dates from previous stops, does not reverse-geocode map clicks, and buries leg transport mode inside Stop B's edit form.
-- Adding activities forces users to navigate two ambiguous location inputs ("Link stop" dropdown + "Pin exact venue" search), resets `locationId` to blank even when the day falls within a stop's stay dates (breaking city-biased venue search), and never auto-fills title or infers the nearest stop from a picked venue.
-- Clicking the map always hijacks the user into the "Add Location to Trip" stop modal, even when actively planning a day's itinerary.
-- Built-in sample trips have empty itineraries and undated stops, so users never see Tripocarto's existing hub-and-spoke connectors and chronological day-path rendering out of the box.
+By breaking backward compatibility for a clean **`tripocarto:v3`** schema, this redesign rebuilds trip planning around the natural travel hierarchy:
 
-This redesign unifies **Stops → Legs → Days → Activities** into a single connected planning model where the **Map** is a live quick-plotting canvas and the **Left Rail** is a cohesive, stop-anchored Journey Planner.
+- **Trip** (optional `startDate`) → ordered **Stops** (destination chapters, optional Hotel base camp, ordered **Days**, and an **Ideas** wishlist tray) + first-class **RouteLegs** (`fromStopId → toStopId`) → typed, duration-aware **Activities** (linked to map venues, booking documents, and expenses).
+- **Map-First Quick-Plotter Canvas (Approach C)** paired with a **Unified Left Journey Rail (Approach A)** so users can explore, plot, organize, and route an entire trip without modal friction.
 
 ---
 
 ## 2. Goals, Non-Goals, Anti-Goals & Constraints
 
 ### Goals
-1. **Unified Stop-to-Day Journey Rail (Approach A):** Merge Route Stops and Day-by-Day Itinerary into one left-hand workspace with `By Stop` (default chapter view) and `All Days` (chronological view) modes, while moving secondary dossier metadata (`Stats`, `Weather`, `Notes`, `Export/Print`) cleanly into a left-rail `Overview` view and keeping `Packing`, `Budget`, `Docs`, `Links`, `Photos` in the collapsed right 5-tab utility dock.
-2. **Map-First Quick-Plotter Canvas (Approach C):** Add a top-center Floating Map Search Bar and an interactive Ghost-Pin workflow on map click / search selection so users can plot either a **Route Stop** or a **Day Activity** directly on the map without modal interruptions.
-3. **Nights-Driven Stop ↔ Day Sync + Flexible `stopId` Fallback (Model #1):** Chain stop stay dates automatically via inline nights steppers, auto-sync missing itinerary days, surface overlap days as `Stop A → Stop B` transfer days, and support undated stops/days cleanly via an optional `stopId` on `ItineraryDay`.
-4. **Unified Activity Quick-Add & Auto-Linking:** Replace dual "Link stop + Pin venue" controls with one smart "Place or Activity" quick-add input that auto-inherits the day's stop, biases venue search to that stop's coordinates, sets Title + Venue Pin + Stop Link in one pick, auto-infers nearest stop (within `80 km`), and provides a `Pin on map` targeting mode.
-5. **Enriched Bilingual Sample Trips:** Upgrade both built-in sample trips (`Euro Trip 2023` / `2023 欧洲之行` and `Japan Adventure` / `日本漫游计划`) with realistic multi-stop routes, chained stay dates, varied transport modes, and geocoded daily activities in both `en` and `zh-CN`.
+1. **Clean `v3` Sequence-First Schema (`tripocarto:v3:*`):** Stops own their ordered `days` and `ideas`; calendar dates derive purely from optional `trip.startDate`. Enables true undated trip planning, instant trip date-shifting, zero-collision stop resizing, and drag-reordering entire Stop chapters (moving all their days and recomputing dates automatically).
+2. **Per-Stop Saved Ideas Tray (`stop.ideas`):** Collect places on the map into any Stop's unscheduled Ideas pool first, see them as subtle map pins, and drag-and-drop them onto any Day card (or drag scheduled items back to Ideas).
+3. **First-Class `RouteLeg` Entities (`trip.legs`):** Sync inter-stop travel (`mode`, `departureTime`, `durationMinutes`, `carrier`, `notes`, `documentId`, `expenseId`) across the map polyline, the inline leg pill between Stop Chapters, and an interactive **Transit Card** inside the destination stop's first (transfer) day.
+4. **Typed Activities, Hotel Base-Camp Anchor & Durations:** Support `sight | food | lodging | transit | activity | note` with distinct timeline & map pin styling; allow pinning a hotel (`stop.stay`) as the hub-and-spoke / Day-Path origin; support `durationMinutes` for day pacing pills and accurate `.ics` exports.
+5. **Intra-Day Routing & Cross-Tab Links:** Show compact walk/drive hop pills between consecutive pinned activities inside a day, snap active Day Paths to real streets via `RoutingService` (with graceful straight-line fallback), and link `TripDocument` / `Expense` records directly on Activities and RouteLegs.
+6. **Map-First Quick-Plotter Canvas + Unified Left Journey Rail:** Top-center Floating Map Search Bar + pulsing Ghost Pin + Angular Action Card (`+ Route Stop` | `+ Save to Ideas` | `+ Add to Day`), paired with a left Journey Rail (`Journey | Overview` switch, `By Stop | All Days` views, fixed bottom bar holding `HeaderActionsComponent` with upward popovers) and a compact top-right 5-tab utility dock (`Packing`, `Budget`, `Docs`, `Links`, `Photos`).
+7. **Enriched Bilingual `v3` Sample Trips:** Upgrade both `Japan Adventure` / `日本漫游计划` and `Euro Trip 2023` / `2023 欧洲之行` (`en` and `zh-CN`) with multi-stop days, hotels, saved ideas, rich `RouteLeg`s, typed geocoded activities with durations, and linked booking docs/expenses.
 
 ### Non-Goals
-- No backend persistence, authentication, or paid Maps/Places APIs (remain 100% client-side using MapLibre GL JS v6, OpenFreeMap, Open-Meteo, Komoot Photon, and OSRM).
-- No redesign of the Dashboard Atlas view, Bucket Lists feature, or the internals of Packing, Budget, Documents, Links, and Photos tabs.
-- No breaking changes to `tripocarto:v2` localStorage key partitioning, JSON export/import format, `.ics` export, or Print/PDF Dossier.
+- No backend sync, user accounts, or paid Maps/Places APIs (remain 100% client-side with MapLibre GL JS v6, OpenFreeMap, Open-Meteo, Komoot Photon, OSRM).
+- No `v2 -> v3` localStorage migration or legacy JSON import compatibility shim (clean `v3` cutover per user decision).
+- No redesign of the Dashboard Atlas shell, Bucket Lists feature, or internal UI of Packing/Budget/Documents/Links/Photos tabs (only adapt Dashboard/Calendar/Budget/Docs/Print/ICS to read the `v3` `Trip` structure and maintain dangling-reference cleanup).
 
 ### Anti-Goals
-- Breaking existing saved trips or JSON imports where stops have no dates or itinerary days lack `stopId`.
-- Overlapping or cramped floating HUD panels on laptop (`1280px`) or mobile (`< 1024px`) viewports.
+- Overlapping or cramped floating HUD chrome at `1024px–1280px` desktop or `< 1024px` mobile viewports.
 - Exposing raw Latitude/Longitude inputs in primary quick-add flows.
-- Silently reverting a user's manual drag-and-drop activity order when they edit an activity's title, notes, or venue (or reload the page).
+- Silently discarding user activities when shrinking a Stop's days (removed days' activities must move safely into `stop.ideas` with Undo!).
+- Silently clobbering manual drag-and-drop activity order when editing title, category, notes, duration, venue, or reloading the page.
 
 ### Technical Constraints
 - Angular 22 standalone components, `ChangeDetectionStrategy.OnPush`, Signals (`signal`, `computed`, `effect`, `input`, `output`), `@if`/`@for`/`@switch`.
-- Tailwind CSS v4 + Cartographer's Glass visual system (`hud-glass`, `Fraunces` serif, `Plus Jakarta Sans`, `JetBrains Mono`, terracotta `#d95d39`, warm parchment `#f3f0ea`, dark-mode compatibility via `styles.css`).
+- Tailwind CSS v4 + Cartographer's Glass visual system (`hud-glass`, `Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono`, `#d95d39`, `#f3f0ea`, dark mode overrides in `styles.css`).
 - Strict bilingual parity across `src/app/core/i18n/en.ts` and `src/app/core/i18n/zh-CN.ts` (`TranslationKey`).
-- Touch-first ergonomics (`min-h-10` / `min-h-11` targets on coarse pointers, `cdkDragStartDelay: {touch: 80, mouse: 0}`).
+- Touch-first targets (`min-h-10` / `min-h-11` on coarse pointers, `cdkDragStartDelay: {touch: 80, mouse: 0}`).
 - SSR safety (`isPlatformBrowser` guards around DOM, `window`, `localStorage`, and MapLibre).
 
 ---
 
 ## 3. Approaches Considered
 
-| Approach | Summary | Tradeoff | Decision |
-|---|---|---|---|
-| **A. Unified Stop-to-Day Journey Rail** | Merge Stops and Itinerary into one left-hand Stop → Leg → Day → Activity hierarchy; keep 5 utility tabs in right dock. | Largest Trip Details layout restructure, but eliminates the left/right split on both desktop and mobile and gives the map more room. | **Selected (merged with C)** |
-| **B. Synchronized Two-Pane Studio** | Keep left Stops rail + right 6-tab drawer, open Itinerary by default, wire bidirectional selection/filtering. | Smaller layout diff, but Stops and Activities stay split on opposite sides of desktop and remain mutually exclusive on mobile. | Rejected |
-| **C. Map-First Quick-Plotter Canvas** | Add a floating top-center Map Search Bar and reverse-geocoded Ghost Pin (`+ Route Stop` / `+ Add to Day N`) directly over the map. | Best spatial authoring feel, but relies on graceful fallback when reverse geocoding is offline and still needs a strong list rail for keyboard editing. | **Selected (merged with A)** |
-
-**Chosen Architecture:** **Map-First Quick-Plotter Canvas (C) + Unified Stop-to-Day Journey Rail (A)** backed by **Model #1 (Nights-driven sync + flexible `stopId` fallback)**.
-
----
-
-## 4. Data Model & Domain Logic (100% Backward-Compatible)
-
-### 4.1 Model Extension (`src/app/core/models/trip.model.ts`)
-- Add optional `stopId?: string` to `ItineraryDay`:
-  ```ts
-  export interface ItineraryDay {
-    id: string;
-    date: string; // YYYY-MM-DD
-    stopId?: string; // Explicit chapter assignment for undated stops / manual placement
-    activities: ItineraryActivity[];
-  }
-  ```
-- Existing fields on `Location` (`arrivalDate`, `departureDate`, `transportMode`, `countryCode`, `countryName`, `order`) and `ItineraryActivity` (`time`, `title`, `description`, `locationId`, `placeName`, `lat`, `lng`) remain unchanged.
-
-### 4.2 Persistence, Revival & Cleanup
-- **`src/app/core/utils/trip-reviver.utils.ts`**:
-  - `reviveItinerary`: preserve trimmed non-empty `stopId`.
-  - `reviveActivities`: **remove** the unconditional `.sort(compareActivitiesByTime)` call on load so saved manual drag-and-drop order survives page reloads.
-- **`src/app/core/utils/trip-domain.utils.ts`**:
-  - `cloneTripAsCopy`: remap `day.stopId` through `locationIdMap` alongside `act.locationId`.
-- **`src/app/core/services/trip.service.ts`**:
-  - `removeLocation`: in addition to clearing `act.locationId === locationId`, also clear `day.stopId === locationId` on every itinerary day (inside the existing Undo snapshot).
-
-### 4.3 Stop ↔ Day Resolution (`src/app/core/utils/journey-structure.utils.ts`)
-Create a pure, unit-tested utility module `journey-structure.utils.ts` that derives the structured journey view from any `Trip`:
-
-1. **Per-day stop resolution (`resolveDayStopContext(day, sortedLocations)`):**
-   - **Rule 1 — Date-range match (primary when stops have dates):** Find all `Location`s in route `order` where `loc.arrivalDate` is set and `isDateInTripRange(dayDate, loc.arrivalDate, loc.departureDate)` is `true`.
-     - **1 match (`loc`):** `kind = 'stay'`, `chapterStopId = loc.id`, `primaryStop = loc`, `matchedStops = [loc]`.
-     - **2+ matches:**
-       - If consecutive stops `fromStop` (departing on `day.date`) and `toStop` (arriving on `day.date`) overlap on this handoff date: `kind = 'transfer'`, `fromStop`, `toStop`, `transportMode = toStop.transportMode`, `chapterStopId = toStop.id`, `primaryStop = toStop`, `matchedStops = allMatched`.
-       - *Design Call (Chapter placement for transfer days):* In `By Stop` view, a transfer day renders **once** as the **first day of the destination stop (`toStop`) chapter** (where the traveler sleeps that night) with a prominent `Stop A → Stop B · [Transport]` banner, avoiding duplicate day cards while Stop A's header still shows its full `Apr 10–14 · 4 nights` span.
-       - For arbitrary multi-stop date overlaps, assign `chapterStopId` to the latest-arriving matched stop in route order while keeping all matched stops in `matchedStops` (so all highlight on the map).
-   - **Rule 2 — Explicit `day.stopId` fallback:** If no stop date range matches `day.date`, check if `day.stopId` matches an existing `Location`. If so: `kind = 'assigned'`, `chapterStopId = loc.id`, `primaryStop = loc`, `matchedStops = [loc]`.
-   - **Rule 3 — Unassigned:** Otherwise `kind = 'unassigned'`, `chapterStopId = null`, `primaryStop = null`, `matchedStops = []`. These days render cleanly in an **Unassigned Days** section at the bottom of `By Stop` view with a 1-click `"Assign to stop ▾"` picker.
-
-2. **Default Stop for New Activity on a Day (`resolveDefaultStopForDay(day, sortedLocations)`):**
-   1. `resolveDayStopContext(day, sortedLocations).primaryStop`
-   2. Last activity's `locationId` in `day.activities` (if valid)
-   3. If `sortedLocations.length === 1`, that single stop
-   4. Otherwise `undefined`.
-
-3. **Nearest Stop Inference for Geocoded Venues (`findNearestStop(coords, sortedLocations, maxKm = 80)`):**
-   - Uses `haversineDistanceKm`. When a user adds a geocoded activity (via Map Search, Ghost Pin, or Activity Quick-Add) and has no manually chosen `locationId`, automatically links to the nearest stop within `80 km`. If `> 80 km` (or trip has 0 stops), leaves `locationId` unset and offers a subtle non-blocking action chip/toast to optionally add it as a route stop.
-   - *Design Call (Quick-Add `stopTouched` rule):* In Activity Quick-Add, track whether the user has manually changed the pre-selected `Stop: ▾` override pill (`stopTouched`). If `stopTouched` is `false` and the user picks a geocoded venue (e.g., *Shinjuku Station* on a `Tokyo → Hakone` transfer day), nearest-stop inference within `80 km` updates the linked stop to the closer route stop (`Tokyo`). Once the user explicitly picks a stop in the pill (`stopTouched = true`), their manual choice always wins.
-
-### 4.4 Nights-Driven Sync & Activity Mutations (`TripService`)
-Add/update the following methods in `src/app/core/services/trip.service.ts`:
-
-- **`addLocation` return value:** Return the newly created `Location | undefined` (backward-compatible for callers ignoring the return value) so the UI can immediately expand, focus, and scroll to the new Stop Chapter.
-- **Smart Date Chaining helper (`suggestNewStopDates(trip, nights = 2)`):**
-  - If the last stop has a `departureDate`, set `arrivalDate = lastStop.departureDate`.
-  - Else if `trip.locations.length === 0` and `trip.startDate` is set, set `arrivalDate = trip.startDate`.
-  - Else leave `arrivalDate`/`departureDate` undefined (undated trip).
-  - When `arrivalDate` is resolved: if `trip.endDate` exists and `remainingNights >= 0`, default `nights` to `Math.min(defaultNights, remainingNights)` (or `defaultNights` if `arrivalDate` is already at/past `trip.endDate`, extending stay cleanly); `departureDate = shiftDateString(arrivalDate, nights)`.
-- **`setStopNights(tripId, locationId, nights)`:**
-  - Clamp `nights` to integer `0..31` (`0` = pass-through / day-trip stop where `departureDate = arrivalDate`).
-  - Push a single atomic Undo snapshot before mutating.
-  - Before mutating dates, classify each existing `ItineraryDay` via `resolveDayStopContext(day, sortedLocations)` to capture its pre-mutation `chapterStopId`.
-  - Resolve `arrivalDate`: keep stop's existing `arrivalDate`; if missing, derive from previous stop's `departureDate`, else `trip.startDate`, else today's local `YYYY-MM-DD`.
-  - Compute `newDeparture = shiftDateString(arrivalDate, nights)` and `delta = differenceInCalendarDays(newDeparture, oldDeparture)` (when `oldDeparture` existed).
-  - **Downstream stop cascade:** Identify `cascadedStopIds` — starting from the next stop in `order`, while a stop's `arrivalDate` seamlessly chained off the prior stop's previous `departureDate` (i.e. `next.arrivalDate === priorOldDeparture`), shift both `arrivalDate` and `departureDate` by `delta` (preserving its night count) and add it to `cascadedStopIds`.
-  - **Downstream itinerary day shift (User Decision):** For every existing `ItineraryDay` whose pre-mutation `chapterStopId` is in `cascadedStopIds` (including transfer days, whose `chapterStopId` is `toStop.id`, so they stay attached to their destination stop), shift `day.date` by `delta`.
-  - **Non-destructive collision handling on shrink (`delta < 0`):** If shifting a cascaded day `D` to `targetDate` collides with an existing non-cascaded day `E` at `targetDate`:
-    - If `E.activities.length === 0`, replace empty `E` with `D`.
-    - Else if `D.activities.length === 0`, keep `E` and drop empty `D`.
-    - Else (both have activities), append `D.activities` after `E.activities` into `targetDate` so no activity is ever lost (the entire ripple is reversible via the single atomic Undo snapshot).
-  - **Trip date sync & missing day creation:** Extend `trip.endDate` if the latest stop `departureDate` now exceeds it (and if `trip.startDate` was unset and derived, set `trip.startDate` and `trip.endDate`). Ensure every calendar date across each affected stop's `arrivalDate..departureDate` (capped at 31 newly generated days per call) has an `ItineraryDay` entry sorted chronologically, clearing stale `stopId` on newly date-covered days. Never delete non-empty days.
-- **`addDayToStop(tripId, stopId): ItineraryDay | null`:**
-  - If stop has `arrivalDate`/`departureDate`: increment its nights by `+1` via `setStopNights` logic and return the newly created `ItineraryDay` for the new `departureDate` (or next date if `nights` was `0`).
-  - If stop is undated: pick next sequential date (`lastItineraryDay.date + 1`, else `trip.startDate`, else today's local `YYYY-MM-DD`), create `ItineraryDay` with `stopId`, and return it.
-- **`assignDayToStop(tripId, dayId, stopId: string | undefined)`:**
-  - Updates `day.stopId` on the target day (used for undated stops and unassigned days).
-- **`addLocation` with optional auto-day sync (`syncDays?: boolean`):**
-  - When adding a stop with `arrivalDate`/`departureDate` and `syncDays: true`, create any missing `ItineraryDay` entries within that stay range (capped at 31 days).
-- **Activity Time-Sort & Cross-Day Drag Fixes:**
-  - `addItineraryActivity`: insert in chronological order via `compareActivitiesByTime` **only when `newActivity.time` is non-empty**; append untimed activities to the end of `day.activities` so existing manual ordering is preserved.
-  - `updateItineraryActivity`: re-sort via `compareActivitiesByTime` **only when the trimmed `time` value actually changed**; editing title, notes, stop link, or venue keeps manual drag order intact.
-  - `reorderItineraryActivities`: when moving an activity from `sourceDay` to `targetDay`, if the activity has **no venue coordinates** (`lat === undefined`) and its `locationId` was either empty or matched `sourceDay`'s resolved primary stop, update `locationId` to `targetDay`'s resolved primary stop (if any). Activities with explicit venue coordinates keep their real geographic stop link.
-  - *Design Call (Reordering stops via drag-and-drop):* `reorderLocations` continues updating stop `order` without auto-mutating custom stay dates, avoiding accidental date destruction if a user experiments with route order.
+| Approach | Summary | Decision |
+|---|---|---|
+| **A. Unified Stop-to-Day Journey Rail** | Merge Stops and Itinerary into one left-hand Stop → Leg → Day → Activity hierarchy; keep 5 utility tabs in right dock. | **Selected (merged with C)** |
+| **B. Synchronized Two-Pane Studio** | Keep separate left Stops rail + right 6-tab drawer with cross-highlighting. | Rejected (preserves left/right split & mobile separation) |
+| **C. Map-First Quick-Plotter Canvas** | Top-center Floating Map Search Bar + reverse-geocoded Ghost Pin popover over the map. | **Selected (merged with A)** |
+| **`v2`-compatible vs. Clean `v3` Schema** | Keep legacy duplicated date fields vs. sequence-first `Stop → Days + Ideas` + `RouteLeg` + typed items + hotel anchors + cross-tab links. | **Clean `v3` Schema selected** |
 
 ---
 
-## 5. Geocoding Enhancements (`src/app/core/services/geocoding.service.ts`)
+## 4. `v3` Data Model, Storage & Schedule Derivation
 
+### 4.1 Domain Interfaces (`src/app/core/models/trip.model.ts`)
+
+```ts
+export type TransportMode = 'flight' | 'train' | 'drive' | 'ferry' | 'walk';
+
+export type ActivityCategory =
+  | 'sight'
+  | 'food'
+  | 'lodging'
+  | 'transit'
+  | 'activity'
+  | 'note';
+
+export interface GeoPoint {
+  name: string;
+  lat: number;
+  lng: number;
+  address?: string;
+}
+
+export interface ItineraryActivity {
+  id: string;
+  title: string;
+  category: ActivityCategory;
+  time?: string;             // HH:MM optional
+  durationMinutes?: number;  // positive integer, optional (e.g., 90)
+  notes?: string;
+  place?: GeoPoint;          // exact venue pin on map
+  documentId?: string;       // optional link to TripDocument.id
+  expenseId?: string;        // optional link to Expense.id
+}
+
+export interface StopDay {
+  id: string;
+  title?: string;            // optional day theme e.g. "Asakusa & Shibuya"
+  activities: ItineraryActivity[];
+}
+
+export interface TripStop {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  countryCode?: string;
+  countryName?: string;
+  stay?: GeoPoint;           // optional hotel / base-camp pin
+  days: StopDay[];           // ordered trip days spent at this stop
+  ideas: ItineraryActivity[];// unscheduled saved places/ideas for this stop
+}
+
+export interface RouteLeg {
+  id: string;
+  fromStopId: string;
+  toStopId: string;
+  mode?: TransportMode;
+  departureTime?: string;    // HH:MM optional
+  durationMinutes?: number;  // optional manual duration override (minutes)
+  carrier?: string;          // e.g., "Shinkansen Nozomi 21", "Eurostar 9014"
+  notes?: string;
+  documentId?: string;       // optional link to TripDocument.id
+  expenseId?: string;        // optional link to Expense.id
+}
+
+export interface Trip {
+  id: string;
+  name: string;
+  description: string;
+  status: TripStatus;
+  startDate?: string;        // YYYY-MM-DD optional; drives derived calendar dates
+  endDate?: string;          // fallback end date only when totalDays === 0; otherwise derived
+  createdAt?: string;
+  updatedAt?: string;
+  color: string;
+  stops: TripStop[];         // array index IS route order
+  legs: RouteLeg[];          // legs between adjacent stops
+  unassignedDays?: StopDay[];// used only when stops.length === 0
+  notes: string;
+  links: TripLink[];
+  photos: TripPhoto[];
+  packingList: PackingItem[];
+  budget: TripBudget;
+  documents: TripDocument[];
+}
+```
+
+### 4.2 Pure Schedule Derivation (`src/app/core/utils/trip-schedule.utils.ts`)
+Create a pure, thoroughly unit-tested module `trip-schedule.utils.ts`:
+
+- **`deriveTripSchedule(trip: Trip): DerivedTripSchedule`:**
+  - Walks `trip.stops` in array order, flattening every `StopDay` into a sequential 0-based `dayIndex` (`dayNumber = dayIndex + 1`).
+  - If `trip.stops.length === 0`, flattens `trip.unassignedDays ?? []` instead.
+  - **Calendar date derivation:** If `trip.startDate` is valid (`parseLocalDate`), day `k` gets `date = shiftDateString(trip.startDate, k)`. If `trip.startDate` is unset, `date = undefined` (undated mode: UI shows `Day 1`, `Day 2`…).
+  - **Effective trip span:**
+    - `totalDays = allDays.length`
+    - `totalNights = Math.max(0, totalDays - 1)`
+    - `effectiveStartDate = trip.startDate`
+    - `effectiveEndDate = trip.startDate && totalDays > 0 ? shiftDateString(trip.startDate, totalDays - 1) : trip.endDate`
+  - **Per-stop derived dates & nights:**
+    - Let stop `i` start at `startDayIdx` with `count = stop.days.length`.
+    - Let `lastOvernightStopIdx` be the **last stop index with `days.length > 0`** (*Design Call:* guarantees `sum(stop.nights) === totalNights` and `lastOvernightStop.departureDate === effectiveEndDate` even when a trailing stop is a `0`-day pass-through).
+    - `anchorCoord = stop.stay ?? {name: stop.name, lat: stop.lat, lng: stop.lng}` (used as hub-and-spoke & Day-Path origin).
+    - `incomingLeg`: for `i > 0`, finds `trip.legs.find(l => l.fromStopId === stops[i - 1].id && l.toStopId === stop.id)`.
+    - `incomingLegChain`: for any stop `i` with `days.length > 0`, collects all consecutive adjacent legs from the previous overnight stop through any intervening `0`-day pass-through stops up to `stops[i]` (e.g., `Tokyo (4d) → Hakone (0d) → Kyoto (4d)` yields `[Tokyo→Hakone, Hakone→Kyoto]` on Kyoto's Transfer Day so no leg disappears from UI, print, or ICS).
+    - If `count > 0`:
+      - **Before `lastOvernightStopIdx`:** `nights = count`; `arrivalDate = shift(startDate, startDayIdx)`; `departureDate = shift(startDate, startDayIdx + count)` (departs on the next overnight stop's first day!).
+      - **At `lastOvernightStopIdx`:** `nights = Math.max(0, count - 1)`; `arrivalDate = shift(startDate, startDayIdx)`; `departureDate = shift(startDate, startDayIdx + count - 1)` (last day is departure home).
+    - If `count === 0` (pass-through waypoint): `nights = 0`, `arrivalDate = departureDate = shift(startDate, Math.min(startDayIdx, Math.max(0, totalDays - 1)))` (if `startDate` set and `totalDays > 0`).
+  - **Transfer Day flag:** For every stop with `days.length > 0` after the first overnight stop, its **first day** (`stop.days[0]`) is marked `isTransferDay = true` with `fromStop` (previous overnight stop), `toStop = stop`, `transferLeg = incomingLeg`, and `transferLegs = incomingLegChain`.
+    - *Design Call (Transfer Day layout & origin-city activities):* The Transfer Transit Card stays pinned at the top of the Transfer Day Card (keeping a single clean `cdkDropList` per day). On the map, intra-day `walk`/`drive` hop pills are suppressed whenever consecutive pinned activities are `> 40 km` apart (avoiding bogus inter-city drive hops if a user logs a morning activity in `fromStop` before departure), and any Transfer Day activity closer to `fromStop.anchorCoord` than `toStop.anchorCoord` connects to `fromStop` in overview hub-and-spoke lines.
+  - **Day pacing:** `plannedMinutes = sum(act.durationMinutes ?? 0)` + `(isTransferDay ? sum(transferLegs.map(l => l.durationMinutes ?? 0)) : 0)`.
+- **Nearest Stop Helper (`findNearestStop(coords, stops, maxKm = 80)`):**
+  - Uses `haversineDistanceKm` against `stop.stay ?? stop` (fallback `stop`), returning the closest `TripStop` within `80 km`, or `null`.
+
+### 4.3 `v3` Storage & Revival (`TripStorageService`, `trip-reviver.utils.ts`, `trip-domain.utils.ts`)
+- **`TripStorageService` (`src/app/core/services/trip-storage.service.ts`):**
+  - Replace `V2_*` constants with `V3_KEY_PREFIX = 'tripocarto:v3:'`, `V3_META_KEY = 'tripocarto:v3:meta'`, `V3_BUCKETS_KEY = 'tripocarto:v3:buckets'`, `V3_TRIP_KEY_PREFIX = 'tripocarto:v3:trip:'`, `schemaVersion: 3`.
+  - Ignore any old `tripocarto:v2:*` keys cleanly; fresh loads seed the enriched `v3` demo trips.
+- **`trip-reviver.utils.ts`:**
+  - Validate & revive `TripStop` (`days`, `ideas`, `stay`), `RouteLeg` (pruning legs referencing missing stop IDs), `ItineraryActivity` (`category` defaulting to `'activity'`, positive integer `durationMinutes`, `place`, `documentId`, `expenseId`).
+  - **Preserve exact activity array order on load** (do NOT call `.sort(compareActivitiesByTime)` inside `reviveActivities`!).
+  - `parseTripImportPayload`: requires `v3` structure (`stops` array on trips; `schemaVersion` optional or `3`).
+- **`trip-domain.utils.ts`:**
+  - `cloneTripAsCopy`: generates fresh IDs for stops, days, activities, ideas, legs, packing, expenses, documents, links, photos, and remaps `RouteLeg.fromStopId/toStopId`, `documentId`, and `expenseId` across stops/days/ideas/legs!
+  - Remove obsolete `shiftTripDates` (changing `trip.startDate` shifts the entire derived schedule automatically!).
+
+### 4.4 `TripService` `v3` Mutations (`src/app/core/services/trip.service.ts`)
+All destructive or multi-entity operations push a single atomic Undo snapshot (`pushUndoSnapshot`):
+
+- **Stops:**
+  - `addStop(tripId, stop: {name, lat, lng, countryCode?, countryName?, stay?}, options?: {initialDays?: number, transportMode?: TransportMode}): TripStop | undefined`
+    - Creates the new `TripStop` with `initialDays` empty `StopDay`s (default: `2` days when adding a subsequent stop, or adopts `trip.unassignedDays` if this is the first stop and `unassignedDays` is non-empty, else `2` days).
+    - If `stops.length > 0` and `transportMode` is provided, creates the matching `RouteLeg` from the previous last stop to the new stop.
+    - Clears `trip.unassignedDays` once adopted into Stop #1.
+  - `updateStop(tripId, stopId, patch: Partial<Pick<TripStop, 'name' | 'lat' | 'lng' | 'countryCode' | 'countryName' | 'stay'>>)` (passing `stay: undefined` clears the hotel anchor).
+  - `removeStop(tripId, stopId)` — Undo snapshot; removes stop and any `RouteLeg` touching `stopId`.
+  - `reorderStops(tripId, previousIndex, currentIndex)` — reorders `trip.stops` (automatically moving each stop's entire `days` and `ideas` with it!), preserves any `RouteLeg` whose `(fromStopId, toStopId)` remains adjacent, and prunes obsolete non-adjacent legs (Undoable!).
+  - `setStopDayCount(tripId, stopId, targetCount: number)` — clamps `0..31`:
+    - Increasing appends blank `StopDay`s.
+    - Decreasing pushes an Undo snapshot, removes trailing `StopDay`s, and **moves any activities from removed days into `stop.ideas`** (never discarding activities!), showing an Undo toast when activities were moved.
+  - `addDayToStop(tripId, stopId): StopDay | undefined` — appends 1 blank `StopDay` to `stop.days` and returns it.
+  - `addUnassignedDay(tripId): StopDay | undefined` — appends 1 blank `StopDay` to `trip.unassignedDays` (for 0-stop trips).
+  - `removeDay(tripId, dayId)` — *Design Call:* Pushes an Undo snapshot; if the day belongs to a `TripStop`, **rescues all activities inside that day into `stop.ideas`** (matching `setStopDayCount`, never discarding activities!) and shows an Undo toast stating how many moved. For `unassignedDays` (0-stop trips with no `stop.ideas`), removes the day inside an Undo snapshot (with inline confirm in UI if non-empty).
+  - `updateDayTitle(tripId, dayId, title: string)` — updates optional `StopDay.title`.
+- **Route Legs:**
+  - `upsertRouteLeg(tripId, fromStopId, toStopId, patch: Partial<Omit<RouteLeg, 'id' | 'fromStopId' | 'toStopId'>>)` — updates existing leg for `(fromStopId, toStopId)` or creates one; if all fields are cleared (`mode`, `departureTime`, `durationMinutes`, `carrier`, `notes`, `documentId`, `expenseId` all empty), removes the empty leg record.
+- **Activities & Ideas:**
+  - `addActivity(tripId, container: {kind: 'day'; dayId: string} | {kind: 'ideas'; stopId: string}, activity: Omit<ItineraryActivity, 'id'>): ItineraryActivity | undefined`
+    - *Design Call (Targeted insertion preserves manual order):* Inside a `'day'`, if `activity.time` is non-empty, insert right before the first existing timed activity whose `time > activity.time` (else append to the end) — never re-sorting the whole array! Untimed items always append to the end.
+    - Inside `'ideas'`: appends to `stop.ideas`.
+  - `updateActivity(tripId, container, activityId, patch: Partial<Omit<ItineraryActivity, 'id'>>)`
+    - Inside a `'day'`: if `patch.time` actually changed to a new non-empty value, remove and re-insert via the same targeted insertion (otherwise keep the item at its exact index so manual drag order is untouched).
+  - `sortDayActivitiesByTime(tripId, dayId)` — explicit opt-in helper wired to a subtle `"Sort by time"` button on Day Cards whenever 2+ timed activities are out of clock order (Undoable).
+  - `removeActivity(tripId, container, activityId)` — Undo snapshot + toast.
+  - `moveActivity(tripId, source: ActivityContainer, target: ActivityContainer, previousIndex: number, currentIndex: number)`
+    - Unified drag-and-drop & quick-schedule engine supporting: Day ↔ same Day reorder, Day ↔ different Day (even across Stops!), Ideas ↔ Day, Day ↔ Ideas, and Ideas ↔ Ideas reorder!
+    - *Design Call (Preserving metadata on Ideas):* Moving a timed activity into `stop.ideas` **preserves `time` and `durationMinutes`** so reservations/durations are never silently lost while temporarily parked in Ideas (the Ideas tray dims the time tag lightly until rescheduled).
+- **Cross-Tab Reference Integrity:**
+  - `removeDocument(tripId, docId)` clears matching `documentId` across all `legs`, `stop.days[].activities`, `stop.ideas`, and `unassignedDays`.
+  - `removeExpense(tripId, expenseId)` clears matching `expenseId` across all `legs`, `stop.days[].activities`, `stop.ideas`, and `unassignedDays`.
+  - `promoteBucketItemToTrip` creates a valid `v3` `TripStop` (with 2 starter `StopDay`s).
+
+---
+
+## 5. Geocoding & Routing Enhancements
+
+### 5.1 `GeocodingService` (`src/app/core/services/geocoding.service.ts`)
 1. **Extend `GeocodingResult`:**
    ```ts
    export interface GeocodingResult {
@@ -156,22 +238,33 @@ Add/update the following methods in `src/app/core/services/trip.service.ts`:
      country?: string;
      countryCode?: string;
      admin1?: string;
-     kind?: 'city' | 'venue'; // Optional badge hint in search dropdowns
+     kind?: 'city' | 'venue';
+     suggestedCategory?: ActivityCategory; // inferred from Photon osm_key / osm_value
    }
    ```
+   - Map Photon `properties.osm_key` / `osm_value` to `suggestedCategory`:
+     - `amenity` in `restaurant|cafe|bar|pub|fast_food|bakery|ice_cream|food_court` → `'food'`
+     - `tourism` in `hotel|hostel|motel|guest_house|apartment|chalet|resort` → `'lodging'`
+     - `tourism` in `attraction|museum|gallery|viewpoint|artwork|theme_park|zoo|aquarium` or `historic` or `leisure=park|garden` → `'sight'`
+     - `railway|aeroway|public_transport` or `amenity=ferry_terminal|bus_station` → `'transit'`
+     - Default → `'activity'`.
 2. **Add `reverseGeocode(lat: number, lng: number): Observable<GeocodingResult | null>`:**
-   - Calls `https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}` with `HTTP_TIMEOUT_MS` (`10_000`).
-   - Maps the first valid GeoJSON feature into `GeocodingResult` (using `name || street || city`, `city/state/country`, `countrycode`).
-   - Fails gracefully to `of(null)` when offline or empty (Ghost Pin card falls back cleanly to an editable `"Pinned spot"` / `"标记地点"` placeholder + coordinates).
+   - Calls `https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}` (`timeout(10_000)`, `catchError(() => of(null))`).
+   - Maps first valid feature (using `name || street || city`), including `suggestedCategory`.
 3. **Add `searchAll(query: string, bias?: {lat: number; lng: number}): Observable<GeocodingResult[]>`:**
-   - Queries a raw Komoot Photon helper (extracted from `searchVenues`, without its internal Open-Meteo fallback) and Open-Meteo (`searchPlaces`) in parallel via `forkJoin` (each catching errors to `[]`), tags results accurately as `'venue'` vs `'city'`, merges & deduplicates entries within `0.1 km` (preferring richer Photon metadata or city matches when exact), and returns up to `6` results. (`searchVenues` keeps its existing Open-Meteo fallback for venue-only callers.)
-   - Powers both the **Top-Center Floating Map Search Bar** and the **Inline Stop Quick-Add** (fixing the current bug where `LocationFormModalComponent` promises *"Search city or landmark..."* while only calling city-only Open-Meteo search!).
+   - Extracts a private raw Photon search helper (without Open-Meteo fallback) and runs it in parallel with Open-Meteo `searchPlaces` via `forkJoin` (each catching errors to `[]`).
+   - Tags Photon results `'venue'` (or `'city'` when `osm_value` is `city|town|village`) and Open-Meteo results `'city'`, deduplicates within `0.1 km`, and returns up to `6` results. (`searchVenues` keeps its existing fallback for venue-only callers.)
+
+### 5.2 Intra-Day Routing (`RoutingService` & `activity-map.utils.ts`)
+- Reuse [`RoutingService`](file:///home/antigravity/wenbinwu85/tripocarto/src/app/core/services/routing.service.ts) (`getCachedLegRoute` / `getLegRoute` with `'walk'` when Haversine distance `<= 3 km` and `'drive'` when `> 3 km && <= 120 km`) for:
+  1. **Intra-day hop pills** between consecutive geocoded activities in an active/expanded Day Card (displaying instant Haversine walk/drive estimate immediately, upgrading to cached/fetched OSRM duration & distance when available; capped to avoid excessive requests — only fetch OSRM for the currently active day or cached entries!).
+  2. **Street-snapped Active Day Path** in `MapComponent`: when `activeItineraryDayId()` is set, segments of the Day Path (`anchorCoord -> act1 -> act2 -> ...`) use cached/fetched OSRM foot/drive coordinates when available, falling back smoothly to straight segments while loading or offline.
 
 ---
 
 ## 6. UI/UX & Component Architecture
 
-### 6.1 Desktop & Mobile Spatial Layout (`TripDetailsComponent`)
+### 6.1 Spatial Layout (`TripDetailsComponent`)
 
 ```text
 Desktop (>= 1024px):
@@ -179,13 +272,17 @@ Desktop (>= 1024px):
 │ [← Atlas] Trip Title     [•••][◀] │  │ 🔍 Search city, landmark, or venue…   │  │ [🧳][💰][📄][🔗][🖼][⤢]│
 │ Apr 10–24 · 15d · Planned      │  └───────────────────────────────────────┘  └─────────────────────┘
 │ [ Journey | Overview ]         │  ┌─ Draft Ghost-Pin Card (when active) ──┐
-│ [By Stop|All Days] [Pins] [+Day]│  │ 📍 Senso-ji Temple ✎   35.71, 139.80  │
-│                                │  │ [+ Route Stop (-2n+)] [+ Day 1 ▾] [×] │
+│ [By Stop|All Days] [Pins]      │  │ 📍 Senso-ji Temple ✎  [Sight ▾]   [×] │
+│                                │  │ [+ Stop] [+ Tokyo Ideas] [+ Day 1 ▾]  │
 │ ● 1 Tokyo, Japan   Apr10–14 4n │  └───────────────────────────────────────┘
-│ │  ▸ Day 1 · Sat Apr 10  [Map] │
-│ │    09:00 Senso-ji   📍       │             Interactive MapLibre Canvas
-│ │    [+ Place or activity… 📍] │       (Routes, Stop Dots, Spokes / Day Chain,
-│ ├── 🚆 Train · 75 km (click) ──┤        Pulsing Ghost Pin Marker when active)
+│ │  🏨 Park Hyatt Tokyo  [- 4d +]│
+│ │  💡 Ideas (3) ▸ [drag to day]│             Interactive MapLibre Canvas
+│ │  ▸ Day 1 · Sat Apr 10  [Map] │       (Routes, Stop Dots, Hotel Pin, Idea Pins,
+│ │    09:00 📷 Senso-ji  2h  📍 │        Category Activity Pins, Street Day Path,
+│ │       ↳ 🚶 14m · 1.1 km      │        Pulsing Ghost Pin Marker when active)
+│ │    11:30 🍴 Tsukiji   1.5h📍 │
+│ │    [+ Place or activity… 📍] │
+│ ├── 🚆 Shinkansen · 1h 25m ────┤
 │ ● 2 Hakone, Japan  Apr14–15 1n │
 │ │  ▸ Day 5 · Tokyo → Hakone 🚆 │
 │ [+ Search & add next stop…   ] │          [ Telemetry Pill ]      [Basemap] [+/-]
@@ -195,157 +292,146 @@ Desktop (>= 1024px):
 ```
 
 - **Left Floating Rail (`TripDetailsComponent`):**
-  - Widened slightly from `380px` to `400px` on `lg` for comfortable nested Day cards without feeling tight.
-  - **Compact Fixed Header:** `← Atlas` link, Trip Name, status dot, compact date-range label, overflow menu button (`•••` containing `Edit Trip`, `Duplicate`, `Export .ics`, `Print / PDF`, `Delete Trip` with inline confirm), mobile **`Map`** quick-toggle pill (`lg:hidden`), and collapse button (`◀`).
+  - Width `400px` on `lg`, collapsible to compact top-left pill.
+  - **Compact Fixed Header:** `← Atlas` link, Trip Name, status dot, derived date-range & day-count label, overflow `•••` menu (`Edit Trip`, `Duplicate`, `Export .ics`, `Print / PDF`, `Delete Trip` with inline confirm), mobile **`Map`** toggle (`lg:hidden`), and collapse button (`◀`).
   - **2-Segment Rail Switch:** `Journey` (default) | `Overview`.
-    - **`Journey`**: renders the new **`TripJourneyRailComponent`** (stops, legs, days, activities).
-    - **`Overview`**: renders Trip Description, 4-Cell Mono Stats Strip (`Stops`, `Days`, `Photos`, `Links`), Export `.ics` & Print/PDF buttons, `TripWeatherCardComponent`, and Markdown Notes section.
-    - *Design Call (Compact Weather in Journey):* Keep `TripWeatherCardComponent` in `Overview` (preventing extra API calls on every stop card), and link from Overview or stop map popups so the Journey Rail remains fast, focused, and scannable.
-  - **Fixed Bottom Bar (User Decision):** Houses `<app-header-actions menuPlacement="top-start" />` (language, theme, upcoming trips bell, settings/backup, offline badge) cleanly separated by `border-t border-slate-900/8 bg-[#f3f0ea]/50 px-3.5 py-2`.
-    - *Design Call (`HeaderActionsComponent` upward popovers):* Add an optional `menuPlacement = input<'bottom-end' | 'top-start'>('bottom-end')` input (default `'bottom-end'` preserves Dashboard & expanded right drawer behavior). When `'top-start'`, the Notifications and Settings/Data popovers open **upward and rightward** (`bottom-full left-0 mb-2.5`). Ensure the Left Rail `<aside>` does not clip upward-opening footer popovers (apply rounded/overflow clipping only to the top bar and scrollable body, not the footer wrapper).
+    - **`Journey`**: renders **`TripJourneyRailComponent`**.
+    - **`Overview`**: renders Trip Description, 4-cell mono Stats Strip (`Stops`, `Days`, `Photos`, `Links`), Export `.ics` & Print/PDF buttons, `TripWeatherCardComponent`, and Markdown Notes.
+    - *Design Call:* Keep `TripWeatherCardComponent` in `Overview` so the Journey Rail stays uncluttered and avoids spawning multiple weather fetches per stop.
+  - **Fixed Bottom Bar (User Decision):** Mounts `<app-header-actions menuPlacement="top-start" />` cleanly separated by `border-t border-slate-900/8 bg-[#f3f0ea]/50 px-3.5 py-2`.
+    - **`HeaderActionsComponent` update:** Add `menuPlacement = input<'bottom-end' | 'top-start'>('bottom-end')` (default `'bottom-end'` keeps Dashboard & expanded right drawer unchanged). When `'top-start'`, the Notifications and Settings/Data menus open **upward and rightward** (`bottom-full left-0 mb-2.5`). Do NOT put `overflow-hidden` on the Left Rail `<aside>` outer box (clip rounded corners on the header + scroll body wrappers instead) so upward popovers render cleanly above the footer!
 - **Right Floating Utility Dock (5 Tabs):**
-  - Remove `'itinerary'` from `tabDefinitions`, leaving 5 tabs: `Packing`, `Budget`, `Docs`, `Links`, `Photos` in a 5-column tab bar (`grid-cols-5`).
-  - Remove `<app-header-actions />` from the **collapsed** dock pill so the collapsed dock contains ONLY the **5 utility tab icons + expand button** (`~224px` wide, `~240px` from the right edge including `right-4`). Keep `<app-header-actions />` inside the expanded drawer header as well so settings remain reachable even when the left rail is collapsed.
-  - Stays collapsed (`isTabsExpanded = false`) by default so the map canvas stays unobstructed while planning.
+  - Holds `Packing`, `Budget`, `Docs`, `Links`, `Photos` (`grid-cols-5`).
+  - Collapsed pill contains ONLY the **5 utility tab icons + expand button** (`~224px` wide, `~240px` from right edge), keeping `<app-header-actions />` inside the **expanded** drawer header as well so settings remain reachable even when the left rail is collapsed.
 - **Dynamic `mapFitPadding` (`TripDetailsComponent`):**
-  - Desktop (`>= 1024px`):
-    - `leftPadding = isDossierCollapsed() ? 60 : 440`
-    - `topPadding = 92` (clears the floating Map Search Bar)
-    - `rightPadding = isTabsExpanded() ? Math.min(480, width - 456) + 72 : 60`
-    - `bottomPadding = 132`
-  - Mobile (`< 1024px`): `{topLeft: [32, 92], bottomRight: [32, draftPin() ? 220 : 96]}`.
+  - Desktop (`>= 1024px`): `left = isDossierCollapsed() ? 60 : 440`, `top = 92`, `right = isTabsExpanded() ? Math.min(480, width - 456) + 72 : 60`, `bottom = 132`.
+  - Mobile (`< 1024px`): `{topLeft: [32, 92], bottomRight: [32, draftPin() ? 240 : 96]}`.
 - **Mobile (`< 1024px`) Flow:**
-  - Opening a trip shows the Unified Journey Rail with a clear **`Map`** pill button in the top header; tapping `Map` collapses the rail into the compact top-left pill and reveals the full-bleed map + Floating Map Search Bar.
-  - Tapping any Stop focus button, Venue pin chip, or **`📍 Pin on map`** automatically collapses the rail so the user immediately sees/taps the map, with a 1-tap trip pill to return to the Journey Rail.
-  - When a Ghost Pin is active on mobile, `TripDraftPinCardComponent` renders as a bottom floating sheet above safe-area-inset-bottom, temporarily hiding the bottom 5-tab utility dock to avoid overlap.
+  - Opens to Unified Journey Rail with prominent **`Map`** pill in the header to reveal full-bleed map + Floating Map Search Bar.
+  - Focusing a stop/venue/idea or entering **`📍 Pin on map`** automatically collapses the rail into the top-left trip pill; active Ghost Pin renders `TripDraftPinCardComponent` as a sleek bottom sheet (hiding the bottom 5-tab utility dock while open).
 
 ### 6.2 Floating Map Search Bar & Ghost-Pin Authoring
-Create two focused components under `src/app/features/trip-details/components/`:
-
 1. **`TripMapSearchBarComponent`:**
-   - Floating `hud-glass` search pill positioned top-center in the open map zone:
-     - Desktop (`>= 1024px`, right drawer closed): centered cleanly in `lg:left-[432px] lg:right-[256px]` (`max-w-md w-full`), giving generous room at both `1024px` (`~336px`) and `1280px` (`~592px`).
-     - Desktop (`1024px–1279px` when BOTH left rail and expanded right drawer are open, leaving narrow center space): collapse gracefully to a circular `🔍` icon toggle that expands into the search input popover on click, preventing any HUD overlap.
-     - Left rail collapsed / `xl+` widths expand into the full search pill accordingly.
-   - Searches via `GeocodingService.searchAll(query, bias)` where `bias` uses the active day's primary stop, else active focused stop, else map center.
-   - Results show icon (`location_city` for `'city'`, `place` for `'venue'`), bold name, subtle region/country subtitle.
-   - Selecting a result emits `(placeSelected)` → flies the map to `{lat, lng, zoom: kind === 'city' ? 12 : 15}` and activates `draftPin` with the result's metadata already populated (no extra reverse-geocode request needed).
-   - **Targeting Banner:** When `pinTargetDay` is active (user clicked `📍 Pin on map` inside a day's activity form), displays a terracotta status pill: *"Click map or search to pin venue for Day N · Sat Apr 10 [Cancel]"*. Clicking the map or selecting a search result immediately fills that activity's `placeName`/`lat`/`lng` (and `title` if empty) and exits targeting mode!
+   - Desktop (`>= 1024px`, right drawer closed): centered cleanly in `lg:left-[432px] lg:right-[256px]` (`max-w-md w-full`).
+   - Desktop (`1024px–1279px` when BOTH left rail and expanded right drawer are open): automatically collapses to a circular `🔍` toggle button that opens the search input popover on click, preventing any overlap.
+   - Searches via `GeocodingService.searchAll(query, bias)` (biased to active day's stop anchor, else focused stop, else map center). Results show category/city icon, bold title, region/country subtitle.
+   - Selecting a result flies the map smoothly (`zoom 12` for city, `15` for venue) and activates `draftPin`.
+   - **Targeting Banner:** When `pinTarget` is active (user clicked `📍 Pin on map` from an Activity form OR `"Pin hotel on map"` on a Stop), shows a high-contrast terracotta banner (*"Click map or search to pin venue for Day N [Cancel]"* or *"Click map to pin hotel for [Stop] [Cancel]"*). Clicking the map or selecting a search result populates the target directly and exits targeting mode!
 
 2. **`TripDraftPinCardComponent`:**
-   - Appears whenever `draftPin()` is non-null (from either direct map click or Map Search Bar selection) while a matching pulsing terracotta **Ghost Pin** marker sits on the MapLibre canvas at `[lng, lat]`.
-   - Contents:
-     - Editable place name input (shows subtle loading indicator while `reverseGeocode` is in flight; falls back cleanly to `"Pinned spot"` if offline) + muted coordinate tag (`35.715, 139.797`) + close `×` button (`Escape` dismisses).
-     - **Two clear action blocks (side-by-side on desktop, stacked compactly on mobile):**
-       1. **`+ Route Stop`**: inline `- [N]n +` nights stepper (prefilled using `suggestNewStopDates`, or toggleable to undated) + primary button **`Add Stop`** → calls `tripService.addLocation(..., { syncDays: true })`, clears draft pin, expands/scrolls to the new Stop Chapter, and focuses it.
-       2. **`+ Activity`**: compact Day `<select>` (defaults to `activeItineraryDayId()`, else the day matching nearest stop, else first day, or `"New Day 1"` if trip has 0 days) + optional time input (`HH:MM`) + button **`Add to Day`** → creates Day 1 if needed, adds the geocoded activity (inheriting day stop or nearest stop within `80 km`), activates that day so the Day Path renders immediately, clears draft pin, and shows an Undo-able or confirmation toast!
+   - Docked below the Map Search Bar on desktop (bottom sheet on mobile) while a pulsing terracotta **Ghost Pin** marker sits on the MapLibre canvas at `[lng, lat]`.
+   - Editable place name input (reverse-geocoded via `reverseGeocode`, fallback `"Pinned spot"`), compact **Category pill selector** (pre-filled from `suggestedCategory`), subtle coordinates readout, and `×` / `Escape` dismiss.
+   - **Action Bar (clear, context-aware choices):**
+     1. **`+ Route Stop`** (compact `- [2d] +` days stepper) → calls `addStop`, expands/focuses new Stop Chapter.
+     2. **`+ Ideas`** (defaults to nearest stop within `80 km`, else active/selected stop; hidden if 0 stops) → adds to `stop.ideas`, pulses Idea pin on map!
+     3. **`+ Activity`** (Day `<select>` defaulting to `activeItineraryDayId()`, else first day of nearest stop, else first day, or `"New Day 1"` if 0 days; optional time & duration) → adds to that day, activates that day so Day Path renders immediately!
+     4. **Contextual Hotel shortcut:** When `category === 'lodging'` (and trip has `>= 1` stop), shows a compact **`🏨 Set as [Nearest/Active Stop] Hotel`** button!
 
-### 6.3 Unified Journey Rail (`TripJourneyRailComponent`)
-Replaces the separated `TripRouteTimelineComponent` + `TripItineraryTabComponent` inside `TripDetailsComponent` (decomposed cleanly into focused child components if helpful, e.g., `TripJourneyRailComponent` + `JourneyDayCardComponent` so each file stays concise and maintainable):
+### 6.3 Unified Journey Rail (`TripJourneyRailComponent` + Subcomponents)
+Decompose cleanly under `src/app/features/trip-details/components/trip-journey-rail/`:
+- **`TripJourneyRailComponent`** (orchestrator, toolbar, `cdkDropListGroup` spanning all Days & Stop Ideas, `By Stop` vs `All Days` view, inline bottom Quick-Add Stop bar)
+- **`JourneyStopChapterComponent`** (draggable Stop Chapter header, Hotel anchor pill, `- Nd +` day stepper, collapsible Ideas tray, nested Day cards, inline `RouteLeg` connector & editor)
+- **`JourneyDayCardComponent`** (shared by `By Stop` and `All Days` views: day header, transfer Transit Card, pacing pill, `On map` toggle, draggable activities with intra-day travel hops, unified Quick-Add / Edit form)
 
-- **Rail Toolbar:**
-  - Segmented toggle: **`By Stop`** (default) | **`All Days`**.
-  - **`Venue pins`** toggle pill (showing active map mode: `Spokes` vs `Day path`) when `geocodedActivityCount() > 0`.
-  - **`Generate Xd`** pill when `missingItineraryDayCount() > 0`.
-  - **`+ Day`** quick button (opens compact inline date input; pre-suggests next date after last itinerary day or `trip.startDate`).
-- **Stop Chapter Card (in `By Stop` view):**
-  - Wrapped in `cdkDropList` / `cdkDrag` (`[cdkDragStartDelay]="{touch: 80, mouse: 0}"`) for route stop reordering via drag handle.
-  - **Header:**
-    - Numbered trip-color badge (`1`, `2`, …) with active highlight ring when `highlightedStopIds()` includes this stop.
-    - Stop Name (clickable to focus map at zoom 13) + subtle subtitle showing **Country / Region** (or activity count `"4 activities"`, NOT raw lat/lng!).
-    - **Stay & Nights Control:**
-      - If dated: shows compact range (`Apr 10–14`) + inline `- 4n +` stepper buttons (`setStopNights`).
-      - If undated: shows compact `+ Set nights` chip (clicking sets default `2n` chained from prior stop / `trip.startDate` and syncs days!).
-    - Collapse/expand chevron (all chapters expanded by default for trips with `<= 4` stops; or expandable individually), `Edit` button (opens streamlined `LocationFormModalComponent`), and `Delete` button.
-  - **Nested Days Container:**
-    - Renders all days whose `chapterStopId === loc.id` using `JourneyDayCardComponent`.
-    - Empty state inside a stop with 0 days: subtle prompt with **`+ Add day to [Stop]`** and **`+ Quick activity`** (which auto-creates a day for that stop).
-    - Footer action: **`+ Add day`** (`addDayToStop(trip.id, loc.id)`).
-- **Inline Leg Connector Pill (between Stop `i-1` and Stop `i`):**
-  - Displays current transport icon + label (or `"Add travel mode"`) + OSRM/Haversine leg metric (`370 km` or `2h 15m · 180 km`).
-  - Clicking toggles an inline 6-chip horizontal picker (`Flight`, `Train`, `Drive`, `Ferry`, `Walk`, `None`) directly between the two Stop Chapters — 1 click updates `loc.transportMode` immediately!
-- **Day Card (`JourneyDayCardComponent`, shared by both `By Stop` and `All Days` views):**
-  - **Header:**
-    - Day label (`Day 1 · Sat Apr 10`), plus:
-      - On transfer days: prominent **`Tokyo → Kyoto · 🚆`** pill.
-      - In `All Days` view (or unassigned days): stop pill (`📍 Tokyo` or `"Assign stop ▾"` selector).
-    - Explicit interactive **`On map` / `Show on map`** toggle pill button (`map` icon, terracotta active state) to toggle `activeItineraryDayId` — making the chronological Day Path immediately discoverable!
-    - **`+ Activity`** pill button and **`Remove day`** icon button.
-  - **Activities List (`cdkDropList` connected across all days via outer `cdkDropListGroup`):**
-    - Drag handle, Time badge (`09:00` or `--:--`), Activity Title + optional description.
-    - Clickable **Venue Pin pill** (teal tint, `pin_drop` icon) that focuses the map at zoom 14.
-    - Linked Stop pill is shown **only** when the activity's `locationId` differs from its enclosing Stop Chapter (in `By Stop` view) or always in `All Days` view — eliminating redundant clutter.
-    - Edit (`edit`) & Delete (`delete`) actions.
+Key behaviors inside the Journey Rail:
+- **Stop Chapter Card (`By Stop` default):**
+  - Numbered trip-color dot (`1`, `2`, …) highlighted when active on map; Stop Name (click focuses map at zoom 13); subtle subtitle showing Country/Region + activity count (never raw lat/lng).
+  - **Derived stay pill & stepper:** Shows `Apr 10–14 · 4n` (dated) or `4 days` (undated) + inline `- [4d] +` stepper (`setStopDayCount`).
+  - **Hotel / Stay Base-Camp row:** Shows `🏨 Park Hyatt Tokyo` (clickable to focus at zoom 15, with edit/clear) or compact `+ Set hotel / base` trigger (opens inline Photon lodging search or `📍 Pin on map`).
+  - **Collapsible `Ideas (N)` Tray:** Connected `cdkDropList` (`{kind: 'ideas', stopId}`) so you can drag ideas directly onto any Day card or drag activities back into Ideas! Also supports inline `+ Add idea` quick search and a 1-tap `"Schedule → Day ▾"` menu on each idea for touch convenience.
+  - **Nested Days + `+ Add day` footer button.**
+- **Inline `RouteLeg` Connector & Editor (between Stop `i-1` and Stop `i`):**
+  - Pill shows mode icon + carrier/mode + duration & distance (`🚆 Shinkansen · 1h 25m · 75 km` or `+ Add travel leg`).
+  - Clicking toggles an inline glass **Leg Editor** right between the chapters: 6 mode pills (`Flight`, `Train`, `Drive`, `Ferry`, `Walk`, `None`), `Departure Time`, `Duration (min)`, `Carrier / Flight #`, `Notes`, and optional `Link Doc ▾` / `Link Expense ▾` selectors.
+- **Day Card (`JourneyDayCardComponent`):**
+  - Header: `Day 1 · Sat Apr 10` (or `Day 1` when undated), optional editable day subtitle, day pacing pill (`5.5h`), explicit **`On map` / `Show on map`** toggle pill (`activeItineraryDayId`), optional **`Sort by time`** icon button (shown only when 2+ timed activities are out of clock order), `+ Activity`, and `Remove day`.
+  - **Transfer Transit Card** (rendered pinned at top of Day 1 of every overnight stop after the first): displays each leg in `transferLegs` (`Tokyo → Hakone · 🚆 Odakyu Romancecar · 09:00 · 1h 25m`, including any legs crossing intervening `0`-day pass-through stops), any linked booking doc pill (click opens lightbox preview!), and an `Edit leg` button opening the exact same Leg Editor!
+  - **Activity Rows:** Drag handle, Time badge + duration tag (`09:00 · 2h`), Category icon badge, Title + notes, clickable **Venue Pin chip** (focuses map at zoom 14), optional **Doc chip** (opens lightbox preview or switches to `Docs` tab) and **Expense chip** (switches to `Budget` tab).
+  - **Intra-Day Travel Hop Pill** between consecutive pinned activities (`🚶 14m · 1.1 km` / `🚗 18m · 8.4 km`), computed from `RoutingService` cache/fetch (for active day) with instant Haversine fallback; suppressed whenever consecutive activities are `> 40 km` apart.
   - **Unified Quick-Add / Edit Activity Form:**
-    - **Row 1 (Primary Unified Input):** *"Search a place or type an activity..."* (`searchVenues` biased to the day's resolved stop coordinates!).
-      - Typing + pressing `Enter` saves a plain-text activity (auto-linked to the day's stop).
-      - Picking a search suggestion immediately populates `placeName`, `lat`, `lng`, **and auto-fills `title` with `result.name` if title is empty** (or sets both in one unified field!), plus auto-inherits the day's stop (or nearest stop within `80 km`).
-      - Once a venue is pinned, shows a crisp removable teal Venue chip above/below the title input so the user can freely customize the activity title (e.g., *"Sunset at Senso-ji Temple"*) while keeping the venue pin!
-    - **Row 2 (Compact Secondary Controls):**
-      - Time input (`type="time"`), compact Notes input, **`📍 Pin on map`** button (enters map targeting mode for this day), and a small **`Stop: Tokyo ▾`** override pill (pre-selected automatically, collapsed visually to a subtle chip/select).
-    - **Row 3:** `Cancel` and `Save` buttons.
+    - **Primary Unified Input:** *"Search a place or type an activity..."* (`searchVenues` biased to `stop.stay ?? stop`). Picking a venue fills `place`, auto-fills empty `title`, and auto-sets `category` from `suggestedCategory`! Pressing `Enter` saves plain-text activity immediately.
+    - **Compact Controls Row:** Category icon selector pills (`sight`, `food`, `lodging`, `transit`, `activity`, `note`), `Time` (`HH:MM`), `Duration` quick chips (`30m`, `1h`, `1.5h`, `2h`, `3h`), **`📍 Pin on map`** toggle, Notes input, and collapsible optional `Link Doc / Expense` chips (shown only when trip has documents or expenses!).
+- **`All Days` View (*Design Call*):**
+  - Renders the flat chronological sequence of `JourneyDayCardComponent`s, each showing a compact clickable Stop badge (`● 1 Tokyo`, clicking switches to `By Stop` and scrolls to that stop).
+  - `0`-day pass-through stops appear as compact inline waypoint chips (`● 2 Nikko · Pass-through · [Edit leg]`) so they remain visible.
+  - Stop-level management (drag-reordering stops, `- Nd +` day steppers, hotel editing, and `stop.ideas` trays) lives in `By Stop` view so `All Days` stays uncluttered; inline `RouteLeg` editors remain reachable from Transfer Day Transit Cards (`Edit leg`), and a subtle footer pill (`"View N saved ideas in By Stop"`) links back whenever any stop has ideas.
+- **0-Stop Trips / `unassignedDays` (*Design Call*):**
+  - When `trip.stops.length === 0`, renders an inviting empty-route banner (`"Search above, click the map, or add your first stop below"`), lists any `trip.unassignedDays` via `JourneyDayCardComponent` (allowing full activity planning before choosing destinations), and provides a **`+ Add day`** button (`addUnassignedDay`). Once the user adds their first Stop, `addStop` automatically adopts `trip.unassignedDays` into Stop #1.
 - **Inline Bottom Quick-Add Stop Bar:**
-  - Always visible at the bottom of `By Stop` view: search box (*"+ Add next stop — search city or landmark..."*) using `GeocodingService.searchAll`, plus compact nights stepper (`2n`) and subtle hint *"or click anywhere on the map"*. Selecting a result adds the stop immediately with chained dates + synced days!
+  - Always visible below the last Stop Chapter: search box (*"+ Add next stop — search city or landmark..."*, `GeocodingService.searchAll`) + compact `- 2d +` days stepper + hint *"or click anywhere on the map"*.
 
-### 6.4 Bidirectional Map Sync (`MapComponent` & `map-popups.ts`)
-- Add optional inputs/outputs on `MapComponent` (all safe defaults so `DashboardComponent` is unaffected):
+### 6.4 Upgraded Map Rendering & Bidirectional Sync (`MapComponent`, `map-layers.ts`, `map-popups.ts`, `activity-map.utils.ts`)
+- **New/Updated `MapComponent` inputs & outputs (safe defaults so `DashboardComponent` continues working cleanly):**
   - `inTripDetailMode = input<boolean>(false)`
   - `draftPin = input<{lat: number; lng: number; label?: string} | null>(null)`
-  - `pinTargetingMode = input<boolean>(false)` (applies `cursor: crosshair` to map canvas)
-  - `stopMarkerSelect = output<string>()` (`locationId`)
-  - `stopAddActivity = output<string>()` (`locationId`)
-  - `activityMarkerSelect = output<{dayId: string; activityId: string}>()`
-- **Ghost Pin Marker:** Rendered via MapLibre `Marker` with custom pulsing terracotta ring CSS (`.tripocarto-draft-pin`) whenever `draftPin()` is non-null; cleanly removed when `draftPin()` resets to `null`.
-- **Upgraded In-Trip Popups (`map-popups.ts`):**
-  - When `inTripDetailMode` is `true`, `buildTripPopupHtml` replaces the redundant *"View Trip →"* link with stop stay dates, activity count, and two inline action buttons bound safely via class selectors (matching existing `.js-view-trip-link` pattern):
-    - `.js-focus-stop-in-rail` → **`View in Journey`** (emits `stopMarkerSelect(loc.id)` → opens left rail to `Journey`, expands Stop Chapter, scrolls it into view)
-    - `.js-add-stop-activity` → **`+ Activity`** (emits `stopAddActivity(loc.id)` → opens Quick-Add on that stop's first day, creating one if needed)
-  - `buildActivityPopupHtml`: adds `.js-jump-to-activity` (**`View in itinerary`**) emitting `activityMarkerSelect({dayId, activityId})` → opens left rail to `Journey`, activates that day, scrolls to and briefly highlights the activity row.
-  - Dynamic map telemetry hint: switches cleanly between `"Click map to plot stop or activity"` (normal) and `"Click map to pin venue for Day N"` (targeting mode).
+  - `pinTargetingMode = input<boolean>(false)` (`cursor: crosshair`)
+  - `stopMarkerSelect = output<string>()` (`stopId`)
+  - `stopAddActivity = output<string>()` (`stopId`)
+  - `activityMarkerSelect = output<{containerKind: 'day' | 'ideas'; containerId: string; activityId: string}>()`
+- **Rich Map Markers & Connectors (`activity-map.utils.ts` + `styles.css`):**
+  - **Stop Markers (`1`, `2`, …):** Numbered dots at `stop.lat/lng`, routes rendered using `trip.legs` (`flight` geodesic arc, `drive`/`walk` OSRM geometry, `train`/`ferry` smooth line).
+  - **Hotel / Stay Markers:** Distinct compact hotel badge (`hotel` icon) at `stop.stay` whenever `stop.stay` is set (`> 0.05 km` from `stop`); serves as the **anchor origin** for that stop's hub-and-spoke lines and Day-Path start!
+  - **Typed Activity Venue Pins:** Category-colored pins in overview mode; numbered sequence badges (`1`, `2`, `3`) with category border accent when their Day is active!
+  - **Unscheduled Idea Pins:** Subtle dashed-outline diamond/ring markers for geocoded `stop.ideas` (dimmed when a Day Path is active).
+  - **Street-Snapped Active Day Path:** Uses OSRM foot/drive coordinates via `RoutingService` for consecutive active-day stops (`<= 3 km` walk, `<= 120 km` drive), falling back immediately to straight segments while loading or offline.
+  - **Pulsing Ghost Pin Marker (`.tripocarto-draft-pin`):** Rendered at `draftPin()` while active.
+- **In-Trip Popups (`map-popups.ts`):**
+  - When `inTripDetailMode` is `true`, `buildTripPopupHtml` replaces *"View Trip →"* with derived stay span, hotel name (if set), activity/idea counts, and two action buttons: **`View in Journey`** (`.js-focus-stop-in-rail`) and **`+ Activity`** (`.js-add-stop-activity`).
+  - `buildActivityPopupHtml`: shows category badge, Day N + date + time + duration, place name, notes, and **`View in itinerary`** (`.js-jump-to-activity`) — works for both scheduled activities and Ideas!
 
-### 6.5 Streamlined `LocationFormModalComponent` & `TripFormModalComponent` Step 2
-- **`LocationFormModalComponent`** (retained solely for editing full stop details via the Stop Chapter's `edit` button):
-  - Update input/focus styling from legacy `border-slate-300 / focus:ring-blue-500` to Cartographer's Glass (`rounded-xl border-slate-900/15 focus:border-[#d95d39] focus:ring-[#d95d39]/20`).
-  - Switch search box to `GeocodingService.searchAll` so landmarks & venues work as advertised.
-  - Move `Latitude` and `Longitude` inputs inside a collapsed `<details>` / toggle disclosure (*"Coordinates & advanced"*), displaying a compact read-only coordinate badge when collapsed.
-  - Hide `Arrival Transport` dropdown when editing Stop #1 (`order === 0`).
-  - *Design Call (Manual date override):* Saving changed `arrivalDate`/`departureDate` in `LocationFormModalComponent` remains a single-stop override via `updateLocation` (no automatic downstream cascading), preserving an escape hatch for intentional date gaps, sleeper trains, or manual overlaps. Users who want chained shifting use the inline `- [N]n +` nights stepper on the Stop Chapter.
-- **`TripFormModalComponent` Step 2:**
-  - When `startDate` and `endDate` are filled in Step 1 and the user adds `initialStops` in Step 2, attach an inline nights stepper per stop (auto-splitting trip nights sensibly as stops are added, editable inline) and chain `arrivalDate`/`departureDate` on creation — so newly created trips open immediately with populated Stop Chapters!
+### 6.5 Updated Modals & Downstream Consumers
+- **`LocationFormModalComponent`** (Stop Details edit modal, opened via Stop Chapter `edit`):
+  - Cartographer's Glass theme (`rounded-xl`, `#d95d39`), uses `GeocodingService.searchAll`.
+  - Removes `arrivalDate`, `departureDate`, and `transportMode` fields (dates derive from `trip.startDate` + `stop.days`; transport lives on `RouteLeg`).
+  - Adds an optional **Hotel / Base Camp (`stay`)** search/clear field right inside the modal!
+  - Moves raw `Latitude` and `Longitude` inside a collapsed `<details>` disclosure (*"Coordinates & advanced"*).
+- **`TripFormModalComponent`:**
+  - Step 1: `name`, `description`, `status`, `color`, `budget`, **`startDate` (optional)**, and optional `endDate` (used only when 0 days are created; shows derived duration when editing an existing trip with days). Removes obsolete `shiftScheduleWithDates` checkbox (changing `startDate` automatically shifts all derived dates!).
+  - Step 2 (new trip): initial stop search (`searchAll`) with inline **`- [Nd] +`** days stepper per stop (auto-distributing nights/days when `startDate` & `endDate` were entered in Step 1!) and optional starter packing preset. Removes redundant "Auto-generate itinerary days" checkbox because every initial stop directly owns its `days`!
+- **Downstream `v3` Adaptations:**
+  - `DashboardComponent` / `DashboardJourneysListComponent` / `DashboardCalendarComponent` / `TripWeatherCardComponent`: read `trip.stops` and `deriveTripSchedule(trip)` (`effectiveStartDate`, `effectiveEndDate`, `totalDays`).
+  - `TripPrintSheetComponent`: prints Stops table (with derived dates, nights, hotel, incoming `RouteLeg` carrier/mode/distance) and Day-by-Day Itinerary (with Transfer Transit Cards, category labels, duration, venue, linked document ref, plus Unscheduled Ideas per stop if present).
+  - `ics.utils.ts`: uses `deriveTripSchedule(trip)`; exports Trip Span, Stop Stays, **RouteLeg Transit VEVENTs** (with `departureTime` + `durationMinutes`), and **Activity VEVENTs using exact `durationMinutes`** (fallback 60 min).
+  - `TripDetailsComponent`: clicking a linked Doc chip on an activity/leg opens `previewDoc` lightbox (if it has an attachment) or switches right drawer to `Docs`; clicking a linked Expense chip opens right drawer to `Budget`.
 
 ---
 
-## 7. Enriched Built-In Sample Trips (`src/app/core/utils/default-data.utils.ts`)
+## 7. Enriched Bilingual `v3` Sample Trips (`src/app/core/utils/default-data.utils.ts`)
 
-Both built-in demo trips (in both `en` and `zh-CN`) will be enriched with multi-stop routes, chained stay dates, varied transport modes, and realistic geocoded activities (`lat`, `lng`, `placeName`, `locationId`) while preserving existing IDs and test invariants (`Japan Adventure` keeps `id: '2'`, `startDate: '2027-04-10'`, `endDate: '2027-04-24'`, `l4` Tokyo, `l5` Kyoto; `Euro Trip 2023` keeps `id: '1'`, `status: 'past'`, countries `GB`/`FR`/`IT` so `totalCountriesVisited()` remains `3`, `l1` London, `l2` Paris, `l3` Rome):
+Both built-in demo trips (in both `en` and `zh-CN`) showcase all `v3` features immediately:
 
-1. **`Japan Adventure` / `日本漫游计划` (`2027-04-10` → `2027-04-24`, planned):**
-   - **5 Stops (chained stay dates):**
-     1. `l4` Tokyo (`2027-04-10` → `2027-04-14`, 4n)
-     2. `l6` Hakone (`2027-04-14` → `2027-04-15`, 1n, `train`)
-     3. `l5` Kyoto (`2027-04-15` → `2027-04-19`, 4n, `train`)
-     4. `l7` Osaka (`2027-04-19` → `2027-04-21`, 2n, `train`)
-     5. `l8` Kanazawa (`2027-04-21` → `2027-04-24`, 3n, `train`)
-   - **Rich Itinerary Days & Geocoded Activities** (~22–26 realistic timed activities across key stay & transfer days, e.g., Senso-ji Temple, Tsukiji Outer Market, Shibuya Sky, Meiji Jingu, teamLab Planets, Hakone Open-Air Museum, Lake Ashi Torii Gate, Fushimi Inari Taisha, Kiyomizu-dera, Arashiyama Bamboo Grove, Nishiki Market, Osaka Castle, Dotonbori, Kenroku-en Garden, Higashi Chaya District), showcasing hub-and-spoke lines, numbered Day Paths, and `Stop A → Stop B` transfer days immediately on first load.
+1. **`Japan Adventure` / `日本漫游计划` (`id: '2'`, `planned`, `startDate: '2027-04-10'`, 15 days / 14 nights):**
+   - **5 Stops** (each with real city coordinates, pinned `stay` hotel, `days` with rich typed geocoded activities + durations, and `ideas` wishlist items):
+     1. `s-tokyo` **Tokyo, Japan** (`4 days`: Apr 10–13; Hotel: *Shinjuku Granbell Hotel*; 3 saved ideas e.g., *Yanaka Ginza*, *Nezu Museum*, *Shimokitazawa*)
+     2. `s-hakone` **Hakone, Japan** (`1 day`: Apr 14; Ryokan: *Gora Kadan*; 1 saved idea: *Hakone Venetian Glass Museum*)
+     3. `s-kyoto` **Kyoto, Japan** (`4 days`: Apr 15–18; Hotel: *The Celestine Kyoto Gion*; 2 saved ideas: *Philosopher's Path*, *Kinkaku-ji*)
+     4. `s-osaka` **Osaka, Japan** (`2 days`: Apr 19–20; Hotel: *Cross Hotel Osaka*; 2 saved ideas: *Shinsekai*, *Kuromon Market*)
+     5. `s-kanazawa` **Kanazawa, Japan** (`4 days`: Apr 21–24; Hotel: *KUMU Kanazawa*; 1 saved idea: *21st Century Museum of Contemporary Art*)
+   - **4 `RouteLeg`s:**
+     - Tokyo → Hakone (`train`, `09:00`, `85 min`, *Odakyu Romancecar*)
+     - Hakone → Kyoto (`train`, `10:30`, `140 min`, *Shinkansen Hikari*, linked to JR Pass `TripDocument`)
+     - Kyoto → Osaka (`train`, `10:00`, `30 min`, *JR Special Rapid*)
+     - Osaka → Kanazawa (`train`, `09:30`, `145 min`, *Thunderbird + Hokuriku Shinkansen*)
+   - **~25 typed, duration-tagged, geocoded Activities** (`sight`, `food`, `activity`) plus starter `documents` (JR Rail Pass, teamLab Planets Booking) and `expenses` linked to activities/legs.
 
-2. **`Euro Trip 2023` / `2023 欧洲之行` (`2023-06-01` → `2023-06-14`, past):**
-   - **4 Stops (chained stay dates, 3 visited countries GB/FR/IT):**
-     1. `l1` London (`2023-06-01` → `2023-06-04`, 3n, `GB`)
-     2. `l2` Paris (`2023-06-04` → `2023-06-08`, 4n, `FR`, `train` — Eurostar)
-     3. `l9` Florence (`2023-06-08` → `2023-06-11`, 3n, `IT`, `flight`)
-     4. `l3` Rome (`2023-06-11` → `2023-06-14`, 3n, `IT`, `train`)
-   - **Rich Itinerary Days & Geocoded Activities** (~18–22 realistic timed activities across stay & transfer days, e.g., Tower of London, Borough Market, British Museum, Eiffel Tower, Louvre Museum, Montmartre / Sacré-Cœur, Musée d'Orsay, Uffizi Gallery, Ponte Vecchio, Duomo di Firenze, Colosseum, Vatican Museums, Trevi Fountain, Trastevere).
-
-### Existing Test Impacts to Account For
-- `src/app/core/services/trip.service.spec.ts` (`persists, updates, clears, and duplicates itinerary activity venue coordinates`, ~L710): assumes Trip `'2'` starts with an empty itinerary — update that spec to run against a freshly created test trip.
-- `src/app/features/trip-details/trip-details.component.spec.ts`: update selectors/assertions to reflect that the Unified Journey Rail renders stops and itinerary days directly in the left rail (without toggling `activeTab('itinerary')` on the right drawer), and add tests covering Ghost Pin, nights sync, and Stop ↔ Day interaction.
+2. **`Euro Trip 2023` / `2023 欧洲之行` (`id: '1'`, `past`, `startDate: '2023-06-01'`, 14 days / 13 nights, 3 visited countries `GB`, `FR`, `IT`):**
+   - **4 Stops** (each with pinned hotel `stay`, ordered `days`, typed geocoded activities + durations, and `ideas`):
+     1. `s-london` **London, UK** (`3 days`, `GB`; Hotel: *Henrietta Hotel Covent Garden*; 2 ideas)
+     2. `s-paris` **Paris, France** (`4 days`, `FR`; Hotel: *Hôtel Grand Powers*; 2 ideas)
+     3. `s-florence` **Florence, Italy** (`3 days`, `IT`; Hotel: *Hotel Spadai*; 2 ideas)
+     4. `s-rome` **Rome, Italy** (`4 days`, `IT`; Hotel: *Chapter Roma*; 2 ideas)
+   - **3 `RouteLeg`s:**
+     - London → Paris (`train`, `09:31`, `136 min`, *Eurostar 9014*, linked to Eurostar `TripDocument`)
+     - Paris → Florence (`flight`, `10:15`, `105 min`, *Air France AF1066*)
+     - Florence → Rome (`train`, `10:14`, `96 min`, *Frecciarossa 9527*)
+   - **~20 typed, duration-tagged, geocoded Activities** plus starter `documents` (Eurostar Confirmation, Louvre Timed Ticket) & `expenses`.
 
 ---
 
 ## 8. Left to the Builder
 
 The builder has discretion over:
-- Internal component decomposition of the Unified Journey Rail (e.g., splitting `JourneyDayCardComponent` and/or `JourneyStopChapterComponent` for clean readability and `OnPush` change detection).
-- Exact Tailwind spacing, icon selection from Material Icons, micro-animation timing, and smooth scroll-into-view behavior (`scrollIntoView({behavior: 'smooth', block: 'nearest'})`).
-- Debounce timings (`300–350ms`), keyboard shortcuts (`Escape` to dismiss Ghost Pin / targeting mode, `Enter` to submit quick-add), and exact i18n key naming (with strict parity between `en.ts` and `zh-CN.ts`).
-- Whether `TripRouteTimelineComponent` and `TripItineraryTabComponent` are cleanly retired and replaced or adapted in place, provided dead code is removed and all tests/lint/build pass (`npm run lint`, `npx ng test --watch=false`, `npm run build`).
+- Exact internal subcomponent splits, signal state naming, and Tailwind spacing/animation polish within the Cartographer's Glass palette.
+- Exact Material Icons chosen per `ActivityCategory` and `TransportMode`.
+- Debounce timings (`300–350ms`), keyboard shortcuts (`Escape` to dismiss popovers/Ghost Pin/targeting mode, `Enter` to submit quick-add), and i18n key naming (with strict parity between `en.ts` and `zh-CN.ts`).
+- Updating all unit test specs (`*.spec.ts`) to match the `v3` schema and verifying zero lint/test/build errors (`npm run lint`, `npx ng test --watch=false`, `npm run build`).
