@@ -121,6 +121,12 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'map.legendVisited': '已去 {count}',
   'map.legendPlanned': '计划 {count}',
   'map.activityDayBadge': '第 {day} 天',
+  'map.clickToPlot': '点击地图添加站点或地点',
+  'map.viewInJourney': '在行程中查看',
+  'map.addActivityHere': '在此添加活动',
+  'map.viewInItinerary': '在日程中查看',
+  'map.ideaBadge': '灵感',
+  'map.hotelBadge': '酒店',
 
   // Dashboard
   'dashboard.railAria': '程图导航栏',
@@ -234,6 +240,10 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'details.closePreviewAria': '关闭预览',
   'details.tripPhotoAlt': '旅行照片',
   'details.previewPhotoAria': '预览 {caption}',
+  'details.railJourney': '行程',
+  'details.railOverview': '概览',
+  'details.viewMap': '地图',
+  'details.moreActionsAria': '更多行程操作',
 
   // Itinerary
   'itinerary.heading': '每日日程',
@@ -390,6 +400,79 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'transport.drive': '自驾',
   'transport.ferry': '轮渡',
   'transport.walk': '步行',
+
+  // Activity Categories (v3)
+  'activityCat.sight': '景点',
+  'activityCat.food': '餐饮',
+  'activityCat.lodging': '住宿',
+  'activityCat.transit': '交通',
+  'activityCat.activity': '活动',
+  'activityCat.note': '备注',
+
+  // Unified Journey Rail (v3)
+  'journey.viewByStop': '按站点',
+  'journey.viewAllDays': '按天',
+  'journey.dayNumber': '第 {day} 天',
+  'journey.daysCount': '{count}天',
+  'journey.nightsShort': '{count}晚',
+  'journey.addStopPlaceholder': '添加下一站 — 搜索城市或地标…',
+  'journey.orClickMapHint': '或点击地图任意位置',
+  'journey.addDay': '添加一天',
+  'journey.emptyRoutePrompt': '在上方搜索城市或点击地图以开始规划路线。',
+  'journey.showOnMap': '在地图上显示',
+  'journey.onMap': '地图显示中',
+  'journey.sortByTime': '按时间排序',
+  'journey.plannedTime': '预计耗时',
+  'journey.passThrough': '途经',
+  'journey.viewSavedIdeas': '在“按站点”中查看 {count} 个待安排灵感',
+  'journey.quickAddPlaceholder': '添加活动或备注…',
+  'journey.pinOnMap': '在地图上标记',
+  'journey.durationCustom': '自定义',
+  'journey.linkDoc': '关联证件',
+  'journey.linkExpense': '关联开销',
+  'journey.daySubtitlePlaceholder': '当日主题或简介（可选）',
+  'journey.confirmDeleteDay': '确定移除这一天及其活动吗？',
+
+  // Stop Ideas (v3)
+  'ideas.heading': '待安排灵感',
+  'ideas.addPlaceholder': '添加灵感或想去地点…',
+  'ideas.empty': '该站点暂无待安排灵感。',
+  'ideas.scheduleTo': '安排到…',
+  'ideas.movedToast': '已将 {count} 项移至待安排灵感',
+
+  // Stay / Hotel (v3)
+  'stay.setHotel': '设置酒店 / 住宿',
+  'stay.hotelPlaceholder': '搜索酒店或住宿区域…',
+  'stay.clearHotel': '清除酒店',
+  'stay.pinHotelOnMap': '在地图上标记酒店',
+  'stay.setAsHotel': '设为 {stop} 酒店',
+
+  // Route Leg Editor (v3)
+  'leg.addTravelLeg': '添加交通段',
+  'leg.editLeg': '编辑交通',
+  'leg.departureTime': '出发时间',
+  'leg.durationMin': '耗时（分钟）',
+  'leg.carrierPlaceholder': '航司 / 车次（如：新干线希望号）',
+  'leg.notesPlaceholder': '预订号、站台或换乘备注…',
+  'leg.transferTitle': '{from} → {to}',
+
+  // Map Search Bar (v3)
+  'mapSearch.placeholder': '搜索城市、景点、餐厅或酒店…',
+  'mapSearch.openSearchAria': '打开地图搜索',
+  'mapSearch.clearAria': '清空地图搜索',
+  'mapSearch.noResults': '未找到匹配的地点。',
+  'mapSearch.targetingVenue': '点击地图或搜索以标记{day}的地点',
+  'mapSearch.targetingHotel': '点击地图或搜索以标记{stop}的酒店',
+
+  // Draft Pin Card (v3)
+  'draftPin.pinnedSpot': '已标记地点',
+  'draftPin.nameAria': '标记地点名称',
+  'draftPin.addStop': '设为路线站点',
+  'draftPin.addToIdeas': '加入灵感',
+  'draftPin.addToDay': '加入日程',
+  'draftPin.newDayOne': '新建第 1 天',
+  'draftPin.resolvingPlace': '正在识别地点…',
+  'draftPin.dismissAria': '关闭标记卡片',
 
   // Links & Photos
   'links.heading': '链接与资源',
@@ -565,6 +648,7 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'toast.eventUnitOne': '条',
   'toast.eventUnitMany': '条',
   'toast.noCalendarEvents': '请先设置行程日期或日程后再导出日历。',
+  'toast.setStartDateForIcs': '请先设置行程出发日期后再导出日历。',
   'toast.deletedList': '已删除清单“{name}”',
   'toast.addedToTrip': '已将“{item}”加入“{trip}”',
   'toast.shiftedSchedule': '已将行程日期顺移 {delta}',

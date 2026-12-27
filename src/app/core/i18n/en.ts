@@ -122,6 +122,12 @@ export const EN_MESSAGES = {
   'map.legendVisited': 'Visited {count}',
   'map.legendPlanned': 'Planned {count}',
   'map.activityDayBadge': 'Day {day}',
+  'map.clickToPlot': 'Click map to plot a stop or spot',
+  'map.viewInJourney': 'View in Journey',
+  'map.addActivityHere': 'Add activity here',
+  'map.viewInItinerary': 'View in itinerary',
+  'map.ideaBadge': 'Idea',
+  'map.hotelBadge': 'Hotel',
 
   // Dashboard
   'dashboard.railAria': 'Travel atlas navigation',
@@ -236,6 +242,10 @@ export const EN_MESSAGES = {
   'details.closePreviewAria': 'Close preview',
   'details.tripPhotoAlt': 'Trip photo',
   'details.previewPhotoAria': 'Preview {caption}',
+  'details.railJourney': 'Journey',
+  'details.railOverview': 'Overview',
+  'details.viewMap': 'Map',
+  'details.moreActionsAria': 'More trip actions',
 
   // Itinerary
   'itinerary.heading': 'Day-by-Day Itinerary',
@@ -394,6 +404,80 @@ export const EN_MESSAGES = {
   'transport.drive': 'Drive',
   'transport.ferry': 'Ferry',
   'transport.walk': 'Walk',
+
+  // Activity Categories (v3)
+  'activityCat.sight': 'Sight',
+  'activityCat.food': 'Food',
+  'activityCat.lodging': 'Lodging',
+  'activityCat.transit': 'Transit',
+  'activityCat.activity': 'Activity',
+  'activityCat.note': 'Note',
+
+  // Unified Journey Rail (v3)
+  'journey.viewByStop': 'By Stop',
+  'journey.viewAllDays': 'All Days',
+  'journey.dayNumber': 'Day {day}',
+  'journey.daysCount': '{count}d',
+  'journey.nightsShort': '{count}n',
+  'journey.addStopPlaceholder': 'Add next stop — search city or landmark...',
+  'journey.orClickMapHint': 'or click anywhere on the map',
+  'journey.addDay': 'Add day',
+  'journey.emptyRoutePrompt':
+    'Search a city above or click the map to start your route.',
+  'journey.showOnMap': 'Show on map',
+  'journey.onMap': 'On map',
+  'journey.sortByTime': 'Sort by time',
+  'journey.plannedTime': 'Planned time',
+  'journey.passThrough': 'Pass-through',
+  'journey.viewSavedIdeas': 'View {count} saved ideas in By Stop',
+  'journey.quickAddPlaceholder': 'Add activity or note...',
+  'journey.pinOnMap': 'Pin on map',
+  'journey.durationCustom': 'Custom',
+  'journey.linkDoc': 'Link document',
+  'journey.linkExpense': 'Link expense',
+  'journey.daySubtitlePlaceholder': 'Day theme or summary (optional)',
+  'journey.confirmDeleteDay': 'Remove this day and its activities?',
+
+  // Stop Ideas (v3)
+  'ideas.heading': 'Saved Ideas',
+  'ideas.addPlaceholder': 'Add an idea or spot...',
+  'ideas.empty': 'No saved ideas for this stop yet.',
+  'ideas.scheduleTo': 'Schedule to...',
+  'ideas.movedToast': 'Moved {count} to Ideas',
+
+  // Stay / Hotel (v3)
+  'stay.setHotel': 'Set hotel / base',
+  'stay.hotelPlaceholder': 'Search hotel or neighborhood...',
+  'stay.clearHotel': 'Clear hotel',
+  'stay.pinHotelOnMap': 'Pin hotel on map',
+  'stay.setAsHotel': 'Set as {stop} Hotel',
+
+  // Route Leg Editor (v3)
+  'leg.addTravelLeg': 'Add travel leg',
+  'leg.editLeg': 'Edit leg',
+  'leg.departureTime': 'Departure',
+  'leg.durationMin': 'Duration (min)',
+  'leg.carrierPlaceholder': 'Carrier / route (e.g., Shinkansen Nozomi)',
+  'leg.notesPlaceholder': 'Booking ref, platform, or transfer notes...',
+  'leg.transferTitle': '{from} → {to}',
+
+  // Map Search Bar (v3)
+  'mapSearch.placeholder': 'Search city, attraction, restaurant, or hotel...',
+  'mapSearch.openSearchAria': 'Open map search',
+  'mapSearch.clearAria': 'Clear map search',
+  'mapSearch.noResults': 'No matching places found.',
+  'mapSearch.targetingVenue': 'Click map or search to pin venue for {day}',
+  'mapSearch.targetingHotel': 'Click map or search to pin hotel for {stop}',
+
+  // Draft Pin Card (v3)
+  'draftPin.pinnedSpot': 'Pinned spot',
+  'draftPin.nameAria': 'Pinned place name',
+  'draftPin.addStop': 'Route Stop',
+  'draftPin.addToIdeas': 'Ideas',
+  'draftPin.addToDay': 'Activity',
+  'draftPin.newDayOne': 'New Day 1',
+  'draftPin.resolvingPlace': 'Looking up place...',
+  'draftPin.dismissAria': 'Dismiss pinned spot',
 
   // Links & Photos
   'links.heading': 'Links & Resources',
@@ -578,6 +662,7 @@ export const EN_MESSAGES = {
   'toast.eventUnitMany': 'events',
   'toast.noCalendarEvents':
     'Add trip dates or itinerary days to export a calendar.',
+  'toast.setStartDateForIcs': 'Set a trip start date to export a calendar.',
   'toast.deletedList': 'Deleted list "{name}"',
   'toast.addedToTrip': 'Added "{item}" to "{trip}"',
   'toast.shiftedSchedule': 'Shifted schedule by {delta}',
