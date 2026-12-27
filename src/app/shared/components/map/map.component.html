@@ -21,6 +21,12 @@
           <span class="h-2 w-2 rounded-full bg-[#d95d39]"></span>
           <span>{{ i18n.t('map.legendPlanned', {count: plannedCountryCodes().length}) }}</span>
         </span>
+        @if (wishlistCountryCodes().length > 0) {
+          <span class="flex items-center gap-1">
+            <span class="h-2 w-2 rounded-full bg-amber-600"></span>
+            <span>{{ i18n.t('map.legendWishlist', {count: wishlistCountryCodes().length}) }}</span>
+          </span>
+        }
       </span>
       <span class="h-3.5 w-px bg-slate-900/15"></span>
     }

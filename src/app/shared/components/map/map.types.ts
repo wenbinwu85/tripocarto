@@ -33,6 +33,25 @@ export interface ActivityMarkerSelectEvent {
   activityId: string;
 }
 
+export interface BucketItemRef {
+  listId: string;
+  itemId: string;
+}
+
+export interface BucketItemPromoteEvent {
+  listId: string;
+  itemId: string;
+  action: 'new-trip' | 'add-stop' | 'add-idea';
+  stopId?: string;
+}
+
+export interface BucketPopupOptions {
+  inTripDetailMode: boolean;
+  linkedTripName?: string;
+  nearestStopId?: string;
+  nearestStopName?: string;
+}
+
 export interface RouteLineFeature {
   type: 'Feature';
   properties: {
@@ -204,9 +223,12 @@ export function buildLocationsSignature(
   const bucketPart = bucketLists
     .map(
       list =>
-        `${list.id}:` +
+        `${list.id}(${list.color}):` +
         list.items
-          .map(item => `${item.id}@${item.lat},${item.lng}`)
+          .map(
+            item =>
+              `${item.id}@${item.lat},${item.lng}:${item.visited ? 1 : 0}:${item.priority ?? 'normal'}`,
+          )
           .join(';'),
     )
     .join('|');
@@ -225,14 +247,17 @@ export function buildCameraStopsSignature(
       return `${trip.id}:${stopsPart}`;
     })
     .join('|');
-  const bucketPart = bucketLists
-    .map(
-      list =>
-        `${list.id}:` +
-        list.items
-          .map(item => `${item.id}@${item.lat},${item.lng}`)
-          .join(';'),
-    )
-    .join('|');
+  const bucketPart =
+    trips.length === 0
+      ? bucketLists
+          .map(
+            list =>
+              `${list.id}:` +
+              list.items
+                .map(item => `${item.id}@${item.lat},${item.lng}`)
+                .join(';'),
+          )
+          .join('|')
+      : '';
   return `${tripPart}||${bucketPart}`;
 }

@@ -218,6 +218,7 @@ export function renderCountryOverlayOnMap(
   data: Record<string, unknown>,
   visited: string[],
   planned: string[],
+  wishlist: string[],
   isDark: boolean,
 ): void {
   const style = map.getStyle();
@@ -265,7 +266,7 @@ export function renderCountryOverlayOnMap(
     );
   }
 
-  const allCodes = [...visited, ...planned];
+  const allCodes = [...new Set([...visited, ...planned, ...wishlist])];
   if (allCodes.length === 0) {
     hideCountryOverlay(map);
     return;
@@ -280,38 +281,70 @@ export function renderCountryOverlayOnMap(
   map.setFilter(COUNTRIES_FILL_LAYER_ID, filterExpr);
   map.setFilter(COUNTRIES_OUTLINE_LAYER_ID, filterExpr);
 
-  const visitedFill = isDark ? '#14b8a6' : '#0d9488';
-  const visitedOutline = isDark ? '#2dd4bf' : '#0f766e';
-  const visitedOpacity = isDark ? 0.3 : 0.24;
-  const plannedFill = isDark ? '#e06a46' : '#d95d39';
-  const plannedOutline = isDark ? '#f28564' : '#b84323';
-  const plannedOpacity = isDark ? 0.26 : 0.2;
+  const tiers: {
+    codes: string[];
+    fill: string;
+    outline: string;
+    opacity: number;
+  }[] = [];
 
-  if (visited.length === 0) {
-    map.setPaintProperty(COUNTRIES_FILL_LAYER_ID, 'fill-color', plannedFill);
-    map.setPaintProperty(COUNTRIES_FILL_LAYER_ID, 'fill-opacity', plannedOpacity);
-    map.setPaintProperty(COUNTRIES_OUTLINE_LAYER_ID, 'line-color', plannedOutline);
-  } else {
-    const isVisitedExpr = ['in', ['get', 'iso_a2'], ['literal', visited]];
-    map.setPaintProperty(COUNTRIES_FILL_LAYER_ID, 'fill-color', [
-      'case',
-      isVisitedExpr,
-      visitedFill,
-      plannedFill,
-    ] as unknown as MapLibreGL.ExpressionSpecification);
-    map.setPaintProperty(COUNTRIES_FILL_LAYER_ID, 'fill-opacity', [
-      'case',
-      isVisitedExpr,
-      visitedOpacity,
-      plannedOpacity,
-    ] as unknown as MapLibreGL.ExpressionSpecification);
-    map.setPaintProperty(COUNTRIES_OUTLINE_LAYER_ID, 'line-color', [
-      'case',
-      isVisitedExpr,
-      visitedOutline,
-      plannedOutline,
-    ] as unknown as MapLibreGL.ExpressionSpecification);
+  if (visited.length > 0) {
+    tiers.push({
+      codes: visited,
+      fill: isDark ? '#14b8a6' : '#0d9488',
+      outline: isDark ? '#2dd4bf' : '#0f766e',
+      opacity: isDark ? 0.3 : 0.24,
+    });
   }
+  if (planned.length > 0) {
+    tiers.push({
+      codes: planned,
+      fill: isDark ? '#e06a46' : '#d95d39',
+      outline: isDark ? '#f28564' : '#b84323',
+      opacity: isDark ? 0.26 : 0.2,
+    });
+  }
+  if (wishlist.length > 0) {
+    tiers.push({
+      codes: wishlist,
+      fill: isDark ? '#f59e0b' : '#d97706',
+      outline: isDark ? '#fbbf24' : '#b45309',
+      opacity: isDark ? 0.22 : 0.15,
+    });
+  }
+
+  const buildPaintExpr = <T extends string | number>(
+    pick: (tier: (typeof tiers)[number]) => T,
+  ): T | MapLibreGL.ExpressionSpecification => {
+    if (tiers.length === 1) {
+      return pick(tiers[0]);
+    }
+    const expr: unknown[] = ['case'];
+    for (let i = 0; i < tiers.length - 1; i++) {
+      expr.push(
+        ['in', ['get', 'iso_a2'], ['literal', tiers[i].codes]],
+        pick(tiers[i]),
+      );
+    }
+    expr.push(pick(tiers[tiers.length - 1]));
+    return expr as unknown as MapLibreGL.ExpressionSpecification;
+  };
+
+  map.setPaintProperty(
+    COUNTRIES_FILL_LAYER_ID,
+    'fill-color',
+    buildPaintExpr(tier => tier.fill),
+  );
+  map.setPaintProperty(
+    COUNTRIES_FILL_LAYER_ID,
+    'fill-opacity',
+    buildPaintExpr(tier => tier.opacity),
+  );
+  map.setPaintProperty(
+    COUNTRIES_OUTLINE_LAYER_ID,
+    'line-color',
+    buildPaintExpr(tier => tier.outline),
+  );
 
   map.setLayoutProperty(COUNTRIES_FILL_LAYER_ID, 'visibility', 'visible');
   map.setLayoutProperty(COUNTRIES_OUTLINE_LAYER_ID, 'visibility', 'visible');

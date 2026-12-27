@@ -10,11 +10,16 @@ import {I18nService} from '../../../core/services/i18n.service';
 import {UnitsService} from '../../../core/services/units.service';
 import {DailyWeather} from '../../../core/services/weather.service';
 import {ActivityPinItem} from '../../../core/utils/activity-map.utils';
-import {escapeHtml, sanitizeHexColor} from '../../../core/utils/sanitize.utils';
+import {
+  escapeHtml,
+  sanitizeHexColor,
+  sanitizeHttpUrl,
+} from '../../../core/utils/sanitize.utils';
 import {
   DerivedStopSchedule,
   formatDurationMinutes,
 } from '../../../core/utils/trip-schedule.utils';
+import {type BucketPopupOptions} from './map.types';
 
 const ACTIVITY_CATEGORY_KEYS: Record<ActivityCategory, TranslationKey> = {
   sight: 'activityCat.sight',
@@ -230,30 +235,178 @@ export function buildForecastWeatherHtml(
   `;
 }
 
+function formatLinkHost(safeUrl: string): string {
+  try {
+    return new URL(safeUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return safeUrl;
+  }
+}
+
 export function buildBucketPopupHtml(
   list: BucketList,
   item: BucketListItem,
   i18n: I18nService,
+  options?: BucketPopupOptions,
 ): string {
-  const listColor = sanitizeHexColor(list.color, '#d95d39');
+  const listColor = sanitizeHexColor(list.color, '#d97706');
+  const safeListId = escapeHtml(list.id);
+  const safeItemId = escapeHtml(item.id);
   const safeListName = escapeHtml(list.name);
   const safeItemName = escapeHtml(item.name);
+  const safeNotes = item.notes ? escapeHtml(item.notes) : '';
+  const safeBestSeason = item.bestSeason ? escapeHtml(item.bestSeason) : '';
+  const rawSafeUrl = sanitizeHttpUrl(item.url);
+  const safeUrl = rawSafeUrl ? escapeHtml(rawSafeUrl) : '';
+  const safeUrlLabel = rawSafeUrl ? escapeHtml(formatLinkHost(rawSafeUrl)) : '';
+  const safeLinkedTripName = options?.linkedTripName
+    ? escapeHtml(i18n.t('bucket.inTripBadge', {trip: options.linkedTripName}))
+    : '';
+  const isInTripMode = Boolean(options?.inTripDetailMode);
+  const isVisited = Boolean(item.visited);
+
   const wikiHost = i18n.isZh() ? 'zh.wikipedia.org' : 'en.wikipedia.org';
   const wikiLabel = escapeHtml(i18n.t('map.wikipedia'));
   const wikiUrl = `https://${wikiHost}/wiki/Special:Search?search=${encodeURIComponent(item.name)}`;
 
-  return `
-    <div class="p-3.5 min-w-[180px] max-w-[235px]">
-      <div class="flex items-center gap-2 mb-2 pr-4">
-        <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${listColor}"></span>
-        <h3 class="font-serif font-semibold text-slate-900 text-sm truncate" title="${safeItemName}">${safeItemName}</h3>
-      </div>
-      <span class="inline-block px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase rounded-full tracking-wider mb-2" style="background-color: ${listColor}22; color: ${listColor}">${safeListName}</span>
-      <div class="mt-2 pt-2 border-t border-slate-900/8">
-        <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn text-xs text-slate-800 hover:text-[#d95d39] inline-flex min-h-9 items-center gap-1 font-medium transition-colors">
-          <span class="material-icons" style="font-size: 14px;">travel_explore</span> ${wikiLabel}
+  const categoryBadge = item.category
+    ? `<span class="tripocarto-popup-cat--${item.category} tripocarto-popup-cat-badge rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide">${escapeHtml(i18n.t(ACTIVITY_CATEGORY_KEYS[item.category]))}</span>`
+    : '';
+
+  const priorityBadge =
+    item.priority === 'high'
+      ? `<span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-amber-800">${escapeHtml(i18n.t('bucket.priorityHigh'))}</span>`
+      : item.priority === 'someday'
+        ? `<span class="rounded-full bg-slate-900/6 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-slate-600">${escapeHtml(i18n.t('bucket.prioritySomeday'))}</span>`
+        : '';
+
+  const seasonBadge = safeBestSeason
+    ? `<span class="inline-flex items-center gap-0.5 rounded-full bg-slate-900/6 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-600"><span class="material-icons" style="font-size: 10px;">calendar_today</span><span>${safeBestSeason}</span></span>`
+    : '';
+
+  const metaRow = [categoryBadge, priorityBadge, seasonBadge]
+    .filter(Boolean)
+    .join('');
+
+  const linkHtml = safeUrl
+    ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" title="${safeUrl}" class="mt-1.5 inline-flex max-w-full items-center gap-1 text-[11px] font-medium text-[#b84323] hover:underline">
+         <span class="material-icons shrink-0" style="font-size: 12px;">open_in_new</span>
+         <span class="truncate">${safeUrlLabel}</span>
+       </a>`
+    : '';
+
+  const linkedTripChip = safeLinkedTripName
+    ? `<div class="mt-1.5">
+         <span class="inline-flex max-w-full items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 font-mono text-[9.5px] font-semibold text-teal-800">
+           <span class="material-icons shrink-0" style="font-size: 11px;">luggage</span>
+           <span class="truncate">${safeLinkedTripName}</span>
+         </span>
+       </div>`
+    : '';
+
+  let actionsHtml: string;
+  if (isInTripMode) {
+    const addStopLabel = escapeHtml(i18n.t('map.bucketAddAsStop'));
+    const hasNearestStop = Boolean(
+      options?.nearestStopId && options?.nearestStopName,
+    );
+    const addIdeaBtn = hasNearestStop
+      ? `<button
+           type="button"
+           data-list-id="${safeListId}"
+           data-item-id="${safeItemId}"
+           data-stop-id="${escapeHtml(options!.nearestStopId!)}"
+           class="js-bucket-add-idea tripocarto-popup-btn inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-900/12 bg-slate-900/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 transition-colors hover:bg-slate-900/8"
+         >
+           <span class="truncate">${escapeHtml(i18n.t('map.bucketAddToIdeas', {stop: options!.nearestStopName!}))}</span>
+         </button>`
+      : '';
+
+    actionsHtml = `
+      <div class="mt-2.5 flex flex-col gap-1.5 border-t border-slate-900/8 pt-2.5">
+        <button
+          type="button"
+          data-list-id="${safeListId}"
+          data-item-id="${safeItemId}"
+          class="js-bucket-add-stop tripocarto-popup-btn inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#d95d39] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#b84323]"
+        >
+          <span>${addStopLabel}</span>
+        </button>
+        ${addIdeaBtn}
+        <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-[#d95d39]">
+          <span class="material-icons" style="font-size: 13px;">travel_explore</span>
+          <span>${wikiLabel}</span>
         </a>
       </div>
+    `;
+  } else {
+    const visitedLabel = escapeHtml(
+      isVisited
+        ? i18n.t('map.bucketVisitedLabel')
+        : i18n.t('map.bucketMarkVisited'),
+    );
+    const visitedClasses = isVisited
+      ? 'bg-teal-500/15 text-teal-800 border-teal-600/25 hover:bg-teal-500/20'
+      : 'bg-slate-900/5 text-slate-800 border-slate-900/12 hover:bg-slate-900/8';
+    const visitedIcon = isVisited ? 'check_circle' : 'radio_button_unchecked';
+    const viewInListLabel = escapeHtml(i18n.t('map.bucketViewInList'));
+    const planTripLabel = escapeHtml(i18n.t('map.bucketPlanTrip'));
+
+    actionsHtml = `
+      <div class="mt-2.5 flex flex-col gap-1.5 border-t border-slate-900/8 pt-2.5">
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-list-id="${safeListId}"
+            data-item-id="${safeItemId}"
+            aria-pressed="${isVisited ? 'true' : 'false'}"
+            class="js-bucket-toggle-visited tripocarto-popup-btn inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${visitedClasses}"
+          >
+            <span class="material-icons shrink-0" style="font-size: 13px;">${visitedIcon}</span>
+            <span class="truncate">${visitedLabel}</span>
+          </button>
+          <button
+            type="button"
+            data-list-id="${safeListId}"
+            data-item-id="${safeItemId}"
+            class="js-bucket-view-in-list tripocarto-popup-btn inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-900/12 bg-slate-900/5 px-2 py-1.5 text-[11px] font-semibold text-slate-800 transition-colors hover:bg-slate-900/8"
+          >
+            <span class="truncate">${viewInListLabel}</span>
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-1.5">
+          <button
+            type="button"
+            data-list-id="${safeListId}"
+            data-item-id="${safeItemId}"
+            class="js-bucket-promote tripocarto-popup-btn inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#d95d39] px-2.5 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#b84323]"
+          >
+            <span class="material-icons shrink-0" style="font-size: 13px;">flight_takeoff</span>
+            <span class="truncate">${planTripLabel}</span>
+          </button>
+          <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:text-[#d95d39]">
+            <span class="material-icons" style="font-size: 14px;">travel_explore</span>
+            <span>${wikiLabel}</span>
+          </a>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="p-3.5 min-w-[220px] max-w-[265px]">
+      <div class="flex items-center gap-2 mb-1.5 pr-5">
+        <span class="material-icons shrink-0" style="font-size: 14px; color: ${listColor}">star</span>
+        <h3 class="font-serif font-semibold text-slate-900 text-sm truncate ${isVisited ? 'line-through opacity-75' : ''}" title="${safeItemName}">${safeItemName}</h3>
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        <span class="tripocarto-popup-bucket-pill inline-block px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase rounded-full tracking-wider" style="--bucket-color: ${listColor}">${safeListName}</span>
+        ${metaRow}
+      </div>
+      ${safeNotes ? `<p class="text-[11px] text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">${safeNotes}</p>` : ''}
+      ${linkHtml}
+      ${linkedTripChip}
+      ${actionsHtml}
     </div>
   `;
 }

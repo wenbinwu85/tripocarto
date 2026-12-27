@@ -34,7 +34,10 @@ import {
   haversineDistanceKm,
 } from '../../../core/utils/geo.utils';
 import {sanitizeHexColor} from '../../../core/utils/sanitize.utils';
-import {deriveTripSchedule} from '../../../core/utils/trip-schedule.utils';
+import {
+  deriveTripSchedule,
+  findNearestStop,
+} from '../../../core/utils/trip-schedule.utils';
 import {
   applyMapLabelLanguageOnMap,
   hideCountryOverlay,
@@ -55,6 +58,9 @@ import {
   type ActivityMarkerSelectEvent,
   BASEMAP_OPTIONS,
   type BasemapStyle,
+  type BucketItemPromoteEvent,
+  type BucketItemRef,
+  type BucketPopupOptions,
   DAY_PATH_DRIVE_MAX_KM,
   DAY_PATH_WALK_MAX_KM,
   DEFAULT_STOP_FOCUS_ZOOM,
@@ -81,6 +87,8 @@ export {
   DEFAULT_STOP_FOCUS_ZOOM,
   type ActivityMarkerSelectEvent,
   type BasemapStyle,
+  type BucketItemPromoteEvent,
+  type BucketItemRef,
   type DraftPin,
   type FocusedCoordinate,
   type MapFitPadding,
@@ -121,16 +129,21 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly showCountryOverlay = input<boolean>(false);
   readonly visitedCountryCodes = input<string[]>([]);
   readonly plannedCountryCodes = input<string[]>([]);
+  readonly wishlistCountryCodes = input<string[]>([]);
   readonly showActivityPins = input<boolean>(false);
   readonly activeItineraryDayId = input<string | null>(null);
   readonly inTripDetailMode = input<boolean>(false);
   readonly draftPin = input<DraftPin | null>(null);
   readonly pinTargetingMode = input<boolean>(false);
+  readonly highlightedBucketItemKey = input<string | null>(null);
 
   readonly mapClick = output<{lat: number; lng: number}>();
   readonly stopMarkerSelect = output<string>();
   readonly stopAddActivity = output<string>();
   readonly activityMarkerSelect = output<ActivityMarkerSelectEvent>();
+  readonly bucketItemSelect = output<BucketItemRef>();
+  readonly bucketItemToggleVisited = output<BucketItemRef>();
+  readonly bucketItemPromote = output<BucketItemPromoteEvent>();
   readonly centerChange = output<{lat: number; lng: number}>();
 
   private readonly platformId = inject(PLATFORM_ID);
@@ -187,8 +200,10 @@ export class MapComponent implements OnInit, OnDestroy {
   private markers: {
     marker: MapLibreGL.Marker;
     dot: HTMLDivElement;
+    pinEl?: HTMLDivElement;
     tripId: string | null;
     locationId: string | null;
+    bucketKey: string | null;
     isBucketList: boolean;
     lngLat: [number, number];
   }[] = [];
@@ -297,7 +312,10 @@ export class MapComponent implements OnInit, OnDestroy {
         !this.hasInitializedFocus ||
         locationsSignature !== this.lastLocationsSignature;
       const cameraStopsSignature = dataChanged
-        ? buildCameraStopsSignature(currentTrips, currentBucketLists)
+        ? buildCameraStopsSignature(
+            currentTrips,
+            currentTrips.length === 0 && !inDetail ? currentBucketLists : [],
+          )
         : this.lastCameraStopsSignature;
       const cameraStopsChanged =
         !this.hasInitializedFocus ||
@@ -416,6 +434,7 @@ export class MapComponent implements OnInit, OnDestroy {
       this.showCountryOverlay();
       this.visitedCountryCodes();
       this.plannedCountryCodes();
+      this.wishlistCountryCodes();
       if (!ready || !this.map || !isPlatformBrowser(this.platformId)) {
         return;
       }
@@ -429,6 +448,15 @@ export class MapComponent implements OnInit, OnDestroy {
         return;
       }
       this.applyMarkerFocusStyles(this.focusedTripId());
+    });
+
+    effect(() => {
+      const ready = this.mapReady();
+      this.highlightedBucketItemKey();
+      if (!ready || !this.map || !isPlatformBrowser(this.platformId)) {
+        return;
+      }
+      this.applyBucketMarkerHighlights();
     });
 
     effect(() => {
@@ -830,6 +858,7 @@ export class MapComponent implements OnInit, OnDestroy {
       data,
       this.visitedCountryCodes(),
       this.plannedCountryCodes(),
+      this.wishlistCountryCodes(),
       this.isDarkBasemap(),
     );
   }
@@ -1122,6 +1151,51 @@ export class MapComponent implements OnInit, OnDestroy {
     };
   }
 
+  private bindBucketPopupActions(
+    popup: MapLibreGL.Popup,
+    context: {listId: string; itemId: string; nearestStopId?: string},
+  ): void {
+    const root = popup.getElement?.();
+    if (!root) return;
+
+    const ref: BucketItemRef = {
+      listId: context.listId,
+      itemId: context.itemId,
+    };
+
+    const bind = (selector: string, handler: () => void) => {
+      const btn = root.querySelector(selector) as HTMLButtonElement | null;
+      if (!btn) return;
+      btn.onclick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        popup.remove();
+        handler();
+      };
+    };
+
+    bind('.js-bucket-toggle-visited', () => {
+      this.bucketItemToggleVisited.emit(ref);
+    });
+    bind('.js-bucket-view-in-list', () => {
+      this.bucketItemSelect.emit(ref);
+    });
+    bind('.js-bucket-promote', () => {
+      this.bucketItemPromote.emit({...ref, action: 'new-trip'});
+    });
+    bind('.js-bucket-add-stop', () => {
+      this.bucketItemPromote.emit({...ref, action: 'add-stop'});
+    });
+    bind('.js-bucket-add-idea', () => {
+      if (!context.nearestStopId) return;
+      this.bucketItemPromote.emit({
+        ...ref,
+        action: 'add-idea',
+        stopId: context.nearestStopId,
+      });
+    });
+  }
+
   private renderMarkers(trips: Trip[], bucketLists: BucketList[]): void {
     const map = this.map;
     const maplibregl = this.maplibregl;
@@ -1260,42 +1334,8 @@ export class MapComponent implements OnInit, OnDestroy {
           dot,
           tripId: trip.id,
           locationId: stop.id,
+          bucketKey: null,
           isBucketList: false,
-          lngLat,
-        });
-      }
-    }
-
-    for (const list of bucketLists) {
-      const listColor = sanitizeHexColor(list.color, '#d95d39');
-      for (const item of list.items) {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'tripocarto-marker-wrapper';
-        wrapper.title = `${item.name} (${list.name})`;
-        wrapper.setAttribute('aria-label', `${item.name} (${list.name})`);
-
-        const dot = document.createElement('div');
-        dot.className = 'tripocarto-marker-dot';
-        dot.style.backgroundColor = listColor;
-        wrapper.appendChild(dot);
-
-        const popup = new maplibregl.Popup({
-          offset: 14,
-          maxWidth: '250px',
-        }).setHTML(buildBucketPopupHtml(list, item, this.i18n));
-
-        const lngLat: [number, number] = [item.lng, item.lat];
-        const marker = new maplibregl.Marker({element: wrapper})
-          .setLngLat(lngLat)
-          .setPopup(popup)
-          .addTo(map);
-
-        this.markers.push({
-          marker,
-          dot,
-          tripId: null,
-          locationId: null,
-          isBucketList: true,
           lngLat,
         });
       }
@@ -1305,6 +1345,84 @@ export class MapComponent implements OnInit, OnDestroy {
     const focusedTrip = focusId
       ? trips.find(t => t.id === focusId)
       : undefined;
+
+    for (const list of bucketLists) {
+      const listColor = sanitizeHexColor(list.color, '#d97706');
+      for (const item of list.items) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'tripocarto-bucket-wrapper';
+        wrapper.title = `${item.name} (${list.name})`;
+        wrapper.setAttribute('aria-label', `${item.name} (${list.name})`);
+
+        const pinEl = document.createElement('div');
+        pinEl.className = item.visited
+          ? 'tripocarto-bucket-pin tripocarto-bucket-pin--visited'
+          : 'tripocarto-bucket-pin';
+        pinEl.style.setProperty('--bucket-color', listColor);
+
+        const starIcon = document.createElement('span');
+        starIcon.className = 'material-icons tripocarto-bucket-star';
+        starIcon.setAttribute('aria-hidden', 'true');
+        starIcon.textContent = 'star';
+        pinEl.appendChild(starIcon);
+
+        if (item.visited) {
+          const checkBadge = document.createElement('span');
+          checkBadge.className = 'material-icons tripocarto-bucket-check';
+          checkBadge.setAttribute('aria-hidden', 'true');
+          checkBadge.textContent = 'check';
+          pinEl.appendChild(checkBadge);
+        }
+
+        wrapper.appendChild(pinEl);
+
+        const linkedTripName = item.linkedTripId
+          ? trips.find(t => t.id === item.linkedTripId)?.name
+          : undefined;
+        const nearestStop =
+          inDetail && focusedTrip && focusedTrip.stops.length > 0
+            ? (findNearestStop(item, focusedTrip.stops, 80) ??
+              focusedTrip.stops[0])
+            : undefined;
+        const popupOptions: BucketPopupOptions = {
+          inTripDetailMode: inDetail,
+          linkedTripName,
+          nearestStopId: nearestStop?.id,
+          nearestStopName: nearestStop?.name,
+        };
+
+        const popup = new maplibregl.Popup({
+          offset: 14,
+          maxWidth: '275px',
+        }).setHTML(buildBucketPopupHtml(list, item, this.i18n, popupOptions));
+
+        popup.on('open', () => {
+          this.bindBucketPopupActions(popup, {
+            listId: list.id,
+            itemId: item.id,
+            nearestStopId: nearestStop?.id,
+          });
+        });
+
+        const lngLat: [number, number] = [item.lng, item.lat];
+        const marker = new maplibregl.Marker({element: wrapper})
+          .setLngLat(lngLat)
+          .setPopup(popup)
+          .addTo(map);
+
+        this.markers.push({
+          marker,
+          dot: pinEl,
+          pinEl,
+          tripId: null,
+          locationId: null,
+          bucketKey: `${list.id}:${item.id}`,
+          isBucketList: true,
+          lngLat,
+        });
+      }
+    }
+    this.applyBucketMarkerHighlights();
 
     if (focusedTrip && (this.showActivityPins() || inDetail)) {
       const hotelLabel = this.i18n.t('map.hotelBadge');
@@ -1399,11 +1517,34 @@ export class MapComponent implements OnInit, OnDestroy {
     return clampMapPadding(padding, container.clientWidth, container.clientHeight);
   }
 
+  private applyBucketMarkerHighlights(): void {
+    const highlightedKey = this.highlightedBucketItemKey();
+    for (const entry of this.markers) {
+      if (!entry.isBucketList) continue;
+      const el = entry.pinEl ?? entry.dot;
+      el.classList.toggle(
+        'tripocarto-bucket-pin--highlighted',
+        highlightedKey !== null && entry.bucketKey === highlightedKey,
+      );
+    }
+  }
+
   private applyMarkerFocusStyles(focusId: string | null): void {
     const highlightedIds = new Set(this.highlightedLocationIds());
     const hasHighlights = highlightedIds.size > 0;
+    const highlightedBucketKey = this.highlightedBucketItemKey();
 
     for (const entry of this.markers) {
+      if (entry.isBucketList) {
+        const el = entry.pinEl ?? entry.dot;
+        el.classList.toggle(
+          'tripocarto-bucket-pin--highlighted',
+          highlightedBucketKey !== null &&
+            entry.bucketKey === highlightedBucketKey,
+        );
+        continue;
+      }
+
       const isFocused = focusId === entry.tripId;
       const isHighlighted =
         entry.locationId !== null && highlightedIds.has(entry.locationId);

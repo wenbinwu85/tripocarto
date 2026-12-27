@@ -330,6 +330,93 @@ body {
   box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.25), 0 4px 10px rgba(15, 23, 42, 0.4);
 }
 
+.tripocarto-bucket-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  z-index: 5;
+}
+
+.tripocarto-bucket-wrapper:has(.tripocarto-bucket-pin--highlighted) {
+  z-index: 9;
+}
+
+.tripocarto-bucket-pin {
+  --bucket-color: #d97706;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: #fcfbf8;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.tripocarto-bucket-pin::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 6px;
+  background-color: var(--bucket-color);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.34);
+  transform: rotate(45deg);
+  transition: box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+.tripocarto-bucket-star {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+}
+
+.tripocarto-bucket-wrapper:hover .tripocarto-bucket-pin {
+  transform: scale(1.18);
+}
+
+.tripocarto-bucket-wrapper:hover .tripocarto-bucket-pin::before {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.65), 0 4px 10px rgba(15, 23, 42, 0.4);
+}
+
+.tripocarto-bucket-pin--visited {
+  opacity: 0.72;
+}
+
+.tripocarto-bucket-check {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background-color: #0d9488;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+}
+
+.tripocarto-bucket-pin--highlighted {
+  transform: scale(1.28);
+  opacity: 1;
+}
+
+.tripocarto-bucket-pin--highlighted::before {
+  box-shadow: 0 0 0 4px rgba(217, 93, 57, 0.42), 0 0 0 7px rgba(255, 255, 255, 0.78), 0 4px 12px rgba(15, 23, 42, 0.44);
+}
+
 .tripocarto-draft-wrapper {
   position: relative;
   display: flex;
@@ -479,7 +566,8 @@ body {
 
   .tripocarto-marker-wrapper,
   .tripocarto-hotel-wrapper,
-  .tripocarto-activity-wrapper {
+  .tripocarto-activity-wrapper,
+  .tripocarto-bucket-wrapper {
     width: 44px;
     height: 44px;
   }
@@ -561,6 +649,38 @@ html.dark .maplibregl-ctrl-attrib-button {
   border-color: #0f172a;
   color: #f8fafc;
   box-shadow: 0 2px 8px rgba(2, 6, 23, 0.65);
+}
+
+.tripocarto-map--dark .tripocarto-bucket-pin::before {
+  border-color: #0f172a;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.65);
+}
+
+.tripocarto-map--dark .tripocarto-bucket-wrapper:hover .tripocarto-bucket-pin::before {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.2), 0 4px 12px rgba(2, 6, 23, 0.72);
+}
+
+.tripocarto-map--dark .tripocarto-bucket-check {
+  background-color: #14b8a6;
+  border-color: #0f172a;
+  color: #0f172a;
+}
+
+.tripocarto-map--dark .tripocarto-bucket-pin--highlighted::before {
+  box-shadow: 0 0 0 4px rgba(242, 133, 100, 0.48), 0 0 0 7px rgba(15, 23, 42, 0.8), 0 4px 14px rgba(2, 6, 23, 0.78);
+}
+
+.tripocarto-popup-bucket-pill {
+  --bucket-color: #d97706;
+  background-color: rgba(217, 119, 6, 0.14);
+  background-color: color-mix(in srgb, var(--bucket-color) 14%, transparent);
+  color: var(--bucket-color);
+}
+
+html.dark .tripocarto-popup-bucket-pill {
+  background-color: rgba(245, 158, 11, 0.18);
+  background-color: color-mix(in srgb, var(--bucket-color) 20%, transparent);
+  color: color-mix(in srgb, var(--bucket-color) 72%, #f8fafc);
 }
 
 .tripocarto-map--dark .tripocarto-draft-pin {
