@@ -3,21 +3,30 @@
   <div class="absolute inset-0 z-0">
     <app-map
       [trips]="filteredTrips()"
-      [bucketLists]="
-        tripService.showBucketListOnMap() ? tripService.bucketLists() : []
-      "
+      [bucketLists]="visibleBucketLists()"
       [focusedTripId]="hoveredTripId()"
       [fitPadding]="mapFitPadding()"
+      [focusedCoordinate]="focusedBucketCoord()"
       [showCountryOverlay]="tripService.showCountriesOnMap()"
       [visitedCountryCodes]="tripService.visitedCountryCodes()"
       [plannedCountryCodes]="tripService.plannedCountryCodes()"
+      [wishlistCountryCodes]="tripService.wishlistCountryCodes()"
+      [highlightedBucketItemKey]="highlightedBucketItemKey()"
+      [draftPin]="mapDraftPin()"
+      [pinTargetingMode]="bucketPinTargetListId() !== null"
+      [hintText]="mapHintText()"
+      (mapClick)="onMapClick($event)"
+      (bucketItemSelect)="onBucketItemSelect($event)"
+      (bucketItemToggleVisited)="toggleVisited($event.listId, $event.itemId)"
+      (bucketItemPromote)="onBucketItemPromote($event)"
     ></app-map>
   </div>
 
   <!-- Collapsed Atlas Pill -->
-  @if (isSidebarCollapsed()) {
+  @if (isSidebarCollapsed() && (isDesktop() || !dashboardDraftPin())) {
     <button
       type="button"
+      data-testid="collapsed-atlas-pill"
       (click)="isSidebarCollapsed.set(false)"
       class="hud-glass hud-enter fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-3 z-30 flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full py-2 pr-3 pl-3.5 text-slate-900 transition-all hover:bg-white active:scale-95 md:top-4 md:bottom-auto md:left-4 md:min-h-0"
       [attr.aria-label]="i18n.t('dashboard.showSidebar')"
@@ -31,13 +40,17 @@
     </button>
   }
 
-  <!-- Unified Floating Atlas Rail (Mobile Bottom Sheet / Desktop Left Rail) -->
-  @if (!isSidebarCollapsed()) {
-    <aside
-      [attr.aria-label]="i18n.t('dashboard.railAria')"
-      class="hud-glass hud-sheet-enter md:hud-enter fixed inset-x-0 top-auto bottom-0 z-30 flex flex-col overflow-hidden rounded-t-[24px] rounded-b-none pb-[env(safe-area-inset-bottom)] transition-[height] duration-200 ease-out md:inset-x-auto md:top-4 md:right-auto md:bottom-4 md:left-4 md:h-auto md:w-[376px] md:rounded-[24px] md:pb-0"
-      [class]="mobileSheetHeight() === 'full' ? 'h-[85dvh]' : 'h-[56dvh]'"
-    >
+  <!-- Unified Floating Atlas Rail (Mobile Bottom Sheet / Desktop Left Rail; kept mounted when collapsed to preserve transient Bucket Studio state) -->
+  <aside
+    [attr.aria-label]="i18n.t('dashboard.railAria')"
+    [attr.aria-hidden]="isRailHidden() ? 'true' : null"
+    [attr.inert]="isRailHidden() ? '' : null"
+    [class.hidden]="isRailHidden()"
+    [class.flex]="!isRailHidden()"
+    [class.h-[85dvh]]="!isRailHidden() && mobileSheetHeight() === 'full'"
+    [class.h-[56dvh]]="!isRailHidden() && mobileSheetHeight() === 'half'"
+    class="hud-glass hud-sheet-enter md:hud-enter fixed inset-x-0 top-auto bottom-0 z-30 flex-col overflow-hidden rounded-t-[24px] rounded-b-none pb-[env(safe-area-inset-bottom)] transition-[height] duration-200 ease-out md:inset-x-auto md:top-4 md:right-auto md:bottom-4 md:left-4 md:h-auto md:w-[400px] md:rounded-[24px] md:pb-0"
+  >
       <!-- Mobile Bottom-Sheet Grabber -->
       <button
         type="button"
@@ -247,10 +260,23 @@
 
           @case ('bucket') {
             <app-dashboard-bucket-lists
-              [bucketLists]="tripService.bucketLists()"
+              [bucketLists]="filteredBucketLists()"
               [allBucketLists]="tripService.bucketLists()"
               [plannedTrips]="tripService.plannedTrips()"
               [allTrips]="tripService.trips()"
+              [statusFilter]="bucketStatusFilter()"
+              [categoryFilter]="bucketCategoryFilter()"
+              [searchQuery]="tripService.searchQuery()"
+              [hiddenListIds]="hiddenBucketListIds()"
+              [collapsedListIds]="collapsedListIds()"
+              [highlightedItemKey]="highlightedBucketItemKey()"
+              [pinTargetListId]="bucketPinTargetListId()"
+              (statusFilterChange)="bucketStatusFilter.set($event)"
+              (categoryFilterChange)="bucketCategoryFilter.set($event)"
+              (toggleListVisibility)="toggleBucketListVisibility($event)"
+              (toggleListCollapse)="toggleBucketListCollapse($event)"
+              (requestMapPin)="onRequestMapPin($event)"
+              (focusItem)="onFocusBucketItem($event)"
               (createList)="openBucketListModal()"
               (editList)="openBucketListModal($event)"
               (addItem)="openBucketListItemModal($event)"
@@ -260,6 +286,9 @@
               (moveItem)="tripService.moveBucketListItem($event.fromListId, $event.toListId, $event.previousIndex, $event.currentIndex)"
               (promoteToNewTrip)="promoteToNewTrip($event.listId, $event.itemId)"
               (promoteToStop)="promoteToExistingTrip($event.listId, $event.itemId, $event.tripId)"
+              (promoteToStopIdea)="promoteToStopIdea($event.listId, $event.itemId, $event.tripId, $event.stopId)"
+              (createTripFromSelection)="onCreateTripFromSelection($event)"
+              (quickAddPlace)="onQuickAddPlace($event)"
             />
           }
 
@@ -271,7 +300,25 @@
           }
         }
       </div>
-    </aside>
+  </aside>
+
+  <!-- Atlas Ghost-Pin Quick-Save Card -->
+  @if (dashboardDraftPin(); as draft) {
+    <div
+      data-testid="dashboard-draft-pin-dock"
+      class="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 md:fixed md:inset-x-auto md:right-4 md:bottom-16 md:left-[432px] md:z-30 md:flex md:justify-center"
+    >
+      <div class="pointer-events-auto w-full md:max-w-[560px]">
+        <app-dashboard-bucket-draft-card
+          [draftPin]="draft"
+          [bucketLists]="tripService.bucketLists()"
+          [defaultListId]="draftCardDefaultListId()"
+          (saveToList)="onDraftPinSaveToList($event)"
+          (createTrip)="onDraftPinCreateTrip($event)"
+          (dismiss)="dismissDraftPin()"
+        />
+      </div>
+    </div>
   }
 </div>
 
