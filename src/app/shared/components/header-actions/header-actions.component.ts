@@ -4,6 +4,7 @@ import {
   ElementRef,
   computed,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -50,8 +51,16 @@ export class HeaderActionsComponent {
     {value: 'system', labelKey: 'theme.system'},
   ];
 
+  readonly menuPlacement = input<'bottom-end' | 'top-start'>('bottom-end');
+
   readonly importInput =
     viewChild<ElementRef<HTMLInputElement>>('importInput');
+
+  protected readonly popoverPositionClass = computed(() =>
+    this.menuPlacement() === 'top-start'
+      ? 'bottom-full left-0 mb-2.5'
+      : 'top-full right-0 mt-2.5',
+  );
 
   protected readonly openMenu = signal<'notifications' | 'profile' | null>(
     null,
