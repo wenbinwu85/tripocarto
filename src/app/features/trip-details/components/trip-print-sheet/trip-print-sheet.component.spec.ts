@@ -12,39 +12,61 @@ const SAMPLE_TRIP: Trip = {
   startDate: '2027-04-10',
   endDate: '2027-04-14',
   color: '#d95d39',
-  locations: [
+  stops: [
     {
-      id: 'l1',
+      id: 's-tokyo',
       name: 'Tokyo, Japan',
       lat: 35.6762,
       lng: 139.6503,
-      order: 0,
-      arrivalDate: '2027-04-10',
-      departureDate: '2027-04-12',
+      stay: {name: 'Shinjuku Granbell Hotel', lat: 35.696, lng: 139.705},
+      days: [
+        {
+          id: 'd1',
+          title: 'Asakusa & Shibuya',
+          activities: [
+            {
+              id: 'a1',
+              time: '09:00',
+              title: 'Senso-ji Temple',
+              category: 'sight',
+              durationMinutes: 90,
+              place: {name: 'Senso-ji', lat: 35.7148, lng: 139.7967},
+              documentId: 'doc1',
+              notes: 'Arrive early for quiet courtyard.',
+            },
+          ],
+        },
+        {id: 'd2', activities: []},
+      ],
+      ideas: [
+        {
+          id: 'i1',
+          title: 'Nezu Museum',
+          category: 'sight',
+          durationMinutes: 120,
+          notes: 'Bamboo garden courtyard',
+        },
+      ],
     },
     {
-      id: 'l2',
+      id: 's-kyoto',
       name: 'Kyoto, Japan',
       lat: 35.0116,
       lng: 135.7681,
-      order: 1,
-      arrivalDate: '2027-04-12',
-      departureDate: '2027-04-14',
-      transportMode: 'train',
+      days: [{id: 'd3', activities: []}],
+      ideas: [],
     },
   ],
-  itinerary: [
+  legs: [
     {
-      id: 'd1',
-      date: '2027-04-10',
-      activities: [
-        {
-          id: 'a1',
-          time: '09:00',
-          title: 'Senso-ji Temple',
-          locationId: 'l1',
-        },
-      ],
+      id: 'leg-1',
+      fromStopId: 's-tokyo',
+      toStopId: 's-kyoto',
+      mode: 'train',
+      departureTime: '09:30',
+      durationMinutes: 140,
+      carrier: 'Shinkansen Nozomi 21',
+      documentId: 'doc1',
     },
   ],
   budget: {
@@ -103,8 +125,17 @@ describe('TripPrintSheetComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Kyoto Spring');
     expect(el.textContent).toContain('Route & Stops');
+    expect(el.textContent).toContain('Shinjuku Granbell Hotel');
+    expect(el.textContent).toContain('Shinkansen Nozomi 21');
     expect(el.textContent).toContain('Day-by-Day Itinerary');
+    expect(el.textContent).toContain('Day 1');
+    expect(el.textContent).toContain('Asakusa & Shibuya');
     expect(el.textContent).toContain('Senso-ji Temple');
+    expect(el.textContent).toContain('1h 30m');
+    expect(el.textContent).toContain('Sight');
+    expect(el.textContent).toContain('Arrive early for quiet courtyard.');
+    expect(el.textContent).toContain('Saved Ideas · Tokyo, Japan');
+    expect(el.textContent).toContain('Nezu Museum');
     expect(el.textContent).toContain('Budget & Expenses');
     expect(el.textContent).toContain('Ramen Dinner');
     expect(el.textContent).toContain('JR-9981');
@@ -117,10 +148,106 @@ describe('TripPrintSheetComponent', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('路线与站点');
     expect(el.textContent).toContain('每日日程');
+    expect(el.textContent).toContain('待安排灵感 · Tokyo, Japan');
     expect(el.textContent).toContain('预算与开销');
     expect(el.textContent).toContain('证件与预订');
     expect(el.textContent).toContain('行李清单');
     expect(el.textContent).toContain('行程笔记');
     expect(el.textContent).toContain('链接与资源');
+  });
+
+  it('renders 0-day pass-through legs in both stops table and rolled-up transfer cards', async () => {
+    const i18n = TestBed.inject(I18nService);
+    await i18n.setLocale('en');
+
+    const passThroughTrip: Trip = {
+      ...SAMPLE_TRIP,
+      id: 'trip-passthrough',
+      startDate: '2027-04-10',
+      stops: [
+        {
+          id: 's-tokyo',
+          name: 'Tokyo',
+          lat: 35.6762,
+          lng: 139.6503,
+          days: [
+            {id: 't1', activities: []},
+            {id: 't2', activities: []},
+            {id: 't3', activities: []},
+            {id: 't4', activities: []},
+          ],
+          ideas: [],
+        },
+        {
+          id: 's-hakone',
+          name: 'Hakone',
+          lat: 35.2324,
+          lng: 139.1069,
+          days: [],
+          ideas: [],
+        },
+        {
+          id: 's-kyoto',
+          name: 'Kyoto',
+          lat: 35.0116,
+          lng: 135.7681,
+          days: [
+            {id: 'k1', activities: []},
+            {id: 'k2', activities: []},
+            {id: 'k3', activities: []},
+            {id: 'k4', activities: []},
+          ],
+          ideas: [],
+        },
+        {
+          id: 's-nikko',
+          name: 'Nikko',
+          lat: 36.7198,
+          lng: 139.6982,
+          days: [],
+          ideas: [],
+        },
+      ],
+      legs: [
+        {
+          id: 'l-tokyo-hakone',
+          fromStopId: 's-tokyo',
+          toStopId: 's-hakone',
+          mode: 'train',
+          carrier: 'Odakyu Romancecar',
+          durationMinutes: 85,
+        },
+        {
+          id: 'l-hakone-kyoto',
+          fromStopId: 's-hakone',
+          toStopId: 's-kyoto',
+          mode: 'train',
+          carrier: 'Shinkansen Hikari',
+          durationMinutes: 140,
+        },
+        {
+          id: 'l-kyoto-nikko',
+          fromStopId: 's-kyoto',
+          toStopId: 's-nikko',
+          mode: 'train',
+          carrier: 'Tobu Spacia X',
+          durationMinutes: 115,
+        },
+      ],
+    };
+
+    const fixture = TestBed.createComponent(TripPrintSheetComponent);
+    fixture.componentRef.setInput('trip', passThroughTrip);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Pass-through');
+    // All 3 legs (including Hakone 0d and trailing Nikko 0d) appear in print output
+    expect(text).toContain('Odakyu Romancecar');
+    expect(text).toContain('Shinkansen Hikari');
+    expect(text).toContain('Tobu Spacia X');
+    // Rolled-up transfer chain on Kyoto Day 5 shows both Tokyo → Hakone and Hakone → Kyoto
+    expect(text).toContain('Transfer: Tokyo → Hakone');
+    expect(text).toContain('Transfer: Hakone → Kyoto');
   });
 });

@@ -11,7 +11,7 @@ import {
 import {isPlatformBrowser} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {MatIconModule} from '@angular/material/icon';
-import {Location, Trip} from '../../../../core/models/trip.model';
+import {Trip, TripStop} from '../../../../core/models/trip.model';
 import {I18nService} from '../../../../core/services/i18n.service';
 import {UnitsService} from '../../../../core/services/units.service';
 import {
@@ -23,13 +23,14 @@ import {
   resolveSeasonalArchiveRange,
   shouldDefaultToSeasonalWeather,
 } from '../../../../core/utils/date.utils';
+import {deriveTripSchedule} from '../../../../core/utils/trip-schedule.utils';
 
 @Component({
   selector: 'app-trip-weather-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, MatIconModule],
   template: `
-    @if (sortedLocations().length > 0) {
+    @if (stops().length > 0) {
       <div class="border-b border-slate-900/8 px-5 py-4">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 class="flex items-center gap-1.5 font-serif text-sm font-semibold text-slate-900">
@@ -101,23 +102,23 @@ import {
                 </button>
               </div>
             }
-            @if (sortedLocations().length > 1) {
+            @if (stops().length > 1) {
               <select
                 [attr.aria-label]="i18n.t('details.selectWeatherStopAria')"
-                [ngModel]="activeWeatherLocation()?.id ?? ''"
-                (ngModelChange)="selectedWeatherLocationId.set($event)"
+                [ngModel]="activeWeatherStop()?.id ?? ''"
+                (ngModelChange)="selectedWeatherStopId.set($event)"
                 class="min-h-9 max-w-[140px] rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 focus:border-[#d95d39] focus:outline-none lg:min-h-0 lg:max-w-[120px]"
               >
-                @for (loc of sortedLocations(); track loc.id) {
-                  <option [value]="loc.id">{{ loc.name }}</option>
+                @for (stop of stops(); track stop.id) {
+                  <option [value]="stop.id">{{ stop.name }}</option>
                 }
               </select>
             } @else {
               <span
                 class="max-w-[120px] truncate font-mono text-[10.5px] text-slate-500"
-                [title]="activeWeatherLocation()?.name ?? ''"
+                [title]="activeWeatherStop()?.name ?? ''"
               >
-                {{ activeWeatherLocation()?.name }}
+                {{ activeWeatherStop()?.name }}
               </span>
             }
           </div>
@@ -213,7 +214,7 @@ import {
 })
 export class TripWeatherCardComponent {
   readonly trip = input.required<Trip>();
-  readonly sortedLocations = input.required<Location[]>();
+  readonly stops = input.required<TripStop[]>();
 
   private readonly weatherService = inject(WeatherService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -225,24 +226,30 @@ export class TripWeatherCardComponent {
   readonly isLoadingWeather = signal(false);
   readonly seasonalWeather = signal<SeasonalWeatherSummary | null>(null);
   readonly isLoadingSeasonal = signal(false);
-  readonly selectedWeatherLocationId = signal<string | null>(null);
+  readonly selectedWeatherStopId = signal<string | null>(null);
   private lastWeatherTripKey = '';
 
-  readonly seasonalArchiveRange = computed(() =>
-    resolveSeasonalArchiveRange(this.trip().startDate, this.trip().endDate),
-  );
+  private readonly tripSchedule = computed(() => deriveTripSchedule(this.trip()));
 
-  readonly activeWeatherLocation = computed(() => {
-    const locs = this.sortedLocations();
-    if (locs.length === 0) return null;
-    const selectedId = this.selectedWeatherLocationId();
-    return locs.find(loc => loc.id === selectedId) ?? locs[0];
+  readonly seasonalArchiveRange = computed(() => {
+    const schedule = this.tripSchedule();
+    return resolveSeasonalArchiveRange(
+      schedule.effectiveStartDate,
+      schedule.effectiveEndDate,
+    );
+  });
+
+  readonly activeWeatherStop = computed(() => {
+    const stops = this.stops();
+    if (stops.length === 0) return null;
+    const selectedId = this.selectedWeatherStopId();
+    return stops.find(stop => stop.id === selectedId) ?? stops[0];
   });
 
   private readonly weatherTarget = computed(
     () => {
-      const loc = this.activeWeatherLocation();
-      return loc ? {lat: loc.lat, lng: loc.lng} : null;
+      const stop = this.activeWeatherStop();
+      return stop ? {lat: stop.lat, lng: stop.lng} : null;
     },
     {equal: (a, b) => a?.lat === b?.lat && a?.lng === b?.lng},
   );
@@ -250,11 +257,15 @@ export class TripWeatherCardComponent {
   constructor() {
     effect(() => {
       const current = this.trip();
-      const tripKey = `${current.id}:${current.startDate ?? ''}:${current.endDate ?? ''}`;
+      const schedule = this.tripSchedule();
+      const tripKey = `${current.id}:${schedule.effectiveStartDate ?? ''}:${schedule.effectiveEndDate ?? ''}`;
       if (tripKey === this.lastWeatherTripKey) return;
       this.lastWeatherTripKey = tripKey;
       this.weatherMode.set(
-        shouldDefaultToSeasonalWeather(current.startDate, current.endDate)
+        shouldDefaultToSeasonalWeather(
+          schedule.effectiveStartDate,
+          schedule.effectiveEndDate,
+        )
           ? 'seasonal'
           : 'live',
       );

@@ -48,7 +48,7 @@
   </header>
 
   <!-- Route & Stops -->
-  @if (sortedLocations().length > 0) {
+  @if (schedule().stops.length > 0) {
     <section class="print-avoid-break mb-6">
       <h2 class="mb-2.5 border-b border-slate-200 pb-1 font-serif text-lg font-semibold text-slate-900">
         {{ i18n.t('print.routeSection') }}
@@ -57,34 +57,47 @@
         <thead>
           <tr class="border-b border-slate-200 font-mono text-[10px] uppercase tracking-wider text-slate-500">
             <th class="py-1.5 pr-2">#</th>
-            <th class="py-1.5 pr-3">{{ i18n.t('locationModal.nameLabel') }}</th>
-            <th class="py-1.5 pr-3">{{ i18n.t('locationModal.arrivalDate') }}</th>
-            <th class="py-1.5 pr-3">{{ i18n.t('locationModal.transportMode') }}</th>
-            <th class="py-1.5 text-right">Coords</th>
+            <th class="py-1.5 pr-3">{{ i18n.t('print.stopColumn') }}</th>
+            <th class="py-1.5 pr-3">{{ i18n.t('print.stayColumn') }}</th>
+            <th class="py-1.5 pr-3">{{ i18n.t('print.transitColumn') }}</th>
+            <th class="py-1.5 text-right">{{ i18n.t('print.coordsColumn') }}</th>
           </tr>
         </thead>
         <tbody>
-          @for (loc of sortedLocations(); track loc.id; let idx = $index) {
-            <tr class="border-b border-slate-100">
-              <td class="py-1.5 pr-2 font-mono font-semibold text-slate-600">{{ idx + 1 }}</td>
-              <td class="py-1.5 pr-3 font-medium text-slate-900">{{ loc.name }}</td>
+          @for (stopSchedule of schedule().stops; track stopSchedule.stop.id) {
+            <tr class="border-b border-slate-100 align-top">
+              <td class="py-1.5 pr-2 font-mono font-semibold text-slate-600">
+                {{ stopSchedule.stopIndex + 1 }}
+              </td>
+              <td class="py-1.5 pr-3">
+                <span class="font-medium text-slate-900">{{ stopSchedule.stop.name }}</span>
+                @if (stopSchedule.stop.stay; as stay) {
+                  <p class="mt-0.5 text-[10.5px] text-slate-600">
+                    {{ i18n.t('map.hotelBadge') }}: {{ stay.name }}
+                  </p>
+                }
+              </td>
               <td class="py-1.5 pr-3 font-mono text-[11px] text-slate-600">
-                {{ getStopStayLabel(loc) || '—' }}
+                {{ getStopStayLabel(stopSchedule) }}
               </td>
               <td class="py-1.5 pr-3 text-slate-700">
-                @if (idx > 0 && loc.transportMode) {
-                  {{ i18n.getTransportModeLabel(loc.transportMode) }}
-                  @if (getLegDistanceLabel(idx); as legDist) {
-                    <span class="font-mono text-[10px] text-slate-500"> · {{ legDist }}</span>
+                @if (stopSchedule.stopIndex > 0) {
+                  @if (formatLegMeta(stopSchedule.incomingLeg, stopSchedule.stopIndex); as meta) {
+                    <span>{{ meta }}</span>
+                  } @else {
+                    —
                   }
-                } @else if (idx > 0 && getLegDistanceLabel(idx); as legDist) {
-                  <span class="font-mono text-[10px] text-slate-500">{{ legDist }}</span>
+                  @if (getDocumentRefLabel(stopSchedule.incomingLeg?.documentId); as legDoc) {
+                    <p class="mt-0.5 font-mono text-[10px] text-slate-500">
+                      {{ i18n.t('print.docRefPrefix') }}: {{ legDoc }}
+                    </p>
+                  }
                 } @else {
                   —
                 }
               </td>
               <td class="py-1.5 text-right font-mono text-[10.5px] text-slate-500">
-                {{ loc.lat | number: '1.2-2' }}, {{ loc.lng | number: '1.2-2' }}
+                {{ stopSchedule.stop.lat | number: '1.2-2' }}, {{ stopSchedule.stop.lng | number: '1.2-2' }}
               </td>
             </tr>
           }
@@ -93,43 +106,196 @@
     </section>
   }
 
-  <!-- Day-by-Day Itinerary -->
-  @if ((trip().itinerary?.length ?? 0) > 0) {
+  <!-- Day-by-Day Itinerary & Saved Ideas -->
+  @if (hasItinerarySection()) {
     <section class="mb-6">
       <h2 class="mb-2.5 border-b border-slate-200 pb-1 font-serif text-lg font-semibold text-slate-900">
         {{ i18n.t('print.itinerarySection') }}
       </h2>
       <div class="flex flex-col gap-3">
-        @for (day of trip().itinerary; track day.id) {
-          <div class="print-avoid-break rounded-lg border border-slate-200 p-3">
-            <h3 class="mb-2 font-serif text-sm font-semibold text-slate-900">
-              {{ i18n.formatFullWeekdayDate(day.date) }}
-            </h3>
-            @if (day.activities.length > 0) {
-              <ul class="flex flex-col gap-1.5 text-xs">
-                @for (act of day.activities; track act.id) {
-                  <li class="flex items-start gap-2.5">
-                    <span class="w-12 shrink-0 font-mono text-[11px] font-semibold text-slate-500">
-                      {{ act.time || '—' }}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <span class="font-semibold text-slate-900">{{ act.title }}</span>
-                      @if (act.placeName || getLinkedStopName(act.locationId); as stopName) {
-                        <span class="ml-1.5 font-mono text-[10px] text-slate-500">({{ stopName }})</span>
+        @if (schedule().stops.length > 0) {
+          @for (stopSchedule of schedule().stops; track stopSchedule.stop.id) {
+            @for (daySchedule of stopSchedule.days; track daySchedule.dayId) {
+              <div class="print-avoid-break rounded-lg border border-slate-200 p-3">
+                <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h3 class="font-serif text-sm font-semibold text-slate-900">
+                      {{ i18n.t('journey.dayNumber', {day: daySchedule.dayNumber}) }}
+                      @if (daySchedule.date; as date) {
+                        <span class="ml-1.5 font-mono text-[11px] font-medium text-slate-500">
+                          {{ i18n.formatFullWeekdayDate(date) }}
+                        </span>
                       }
-                      @if (act.description) {
-                        <p class="text-[11px] text-slate-600">{{ act.description }}</p>
-                      }
-                    </div>
-                  </li>
+                      <span class="ml-1.5 text-xs font-normal text-slate-600">
+                        · {{ stopSchedule.stop.name }}
+                      </span>
+                    </h3>
+                    @if (daySchedule.day.title) {
+                      <p class="mt-0.5 text-xs text-slate-600">{{ daySchedule.day.title }}</p>
+                    }
+                  </div>
+                  @if (formatDuration(daySchedule.plannedMinutes); as planned) {
+                    <span class="font-mono text-[10px] text-slate-500">{{ planned }}</span>
+                  }
+                </div>
+
+                @if (daySchedule.transferLegs.length > 0) {
+                  <div class="mb-2 flex flex-col gap-1.5">
+                    @for (leg of daySchedule.transferLegs; track leg.id) {
+                      <div class="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="font-semibold text-slate-900">
+                            {{ i18n.t('print.transferLabel') }}: {{ getLegRouteLabel(leg) }}
+                          </span>
+                          @if (formatLegMeta(leg); as meta) {
+                            <span class="font-mono text-[10px] text-slate-600">{{ meta }}</span>
+                          }
+                        </div>
+                        @if (getDocumentRefLabel(leg.documentId); as legDoc) {
+                          <p class="mt-0.5 font-mono text-[10px] text-slate-500">
+                            {{ i18n.t('print.docRefPrefix') }}: {{ legDoc }}
+                          </p>
+                        }
+                        @if (leg.notes) {
+                          <p class="mt-0.5 text-[10.5px] text-slate-600">{{ leg.notes }}</p>
+                        }
+                      </div>
+                    }
+                  </div>
                 }
-              </ul>
-            } @else {
-              <p class="text-xs italic text-slate-400">
-                {{ i18n.t('itinerary.noActivities') }}
-              </p>
+
+                @if (daySchedule.day.activities.length > 0) {
+                  <ul class="flex flex-col gap-1.5 text-xs">
+                    @for (act of daySchedule.day.activities; track act.id) {
+                      <li class="flex items-start gap-2.5">
+                        <span class="w-12 shrink-0 font-mono text-[11px] font-semibold text-slate-500">
+                          {{ act.time || '—' }}
+                        </span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-baseline gap-1.5">
+                            <span class="rounded border border-slate-200 px-1.5 py-0 font-mono text-[9.5px] uppercase tracking-wider text-slate-600">
+                              {{ getActivityCategoryLabel(act.category) }}
+                            </span>
+                            <span class="font-semibold text-slate-900">{{ act.title }}</span>
+                            @if (formatDuration(act.durationMinutes); as dur) {
+                              <span class="font-mono text-[10px] text-slate-500">{{ dur }}</span>
+                            }
+                            @if (act.place; as place) {
+                              <span class="font-mono text-[10px] text-slate-500">({{ place.name }})</span>
+                            }
+                            @if (getDocumentRefLabel(act.documentId); as docRef) {
+                              <span class="font-mono text-[10px] text-slate-500">
+                                · {{ i18n.t('print.docRefPrefix') }}: {{ docRef }}
+                              </span>
+                            }
+                          </div>
+                          @if (act.notes) {
+                            <p class="mt-0.5 text-[11px] text-slate-600">{{ act.notes }}</p>
+                          }
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-xs italic text-slate-400">
+                    {{ i18n.t('itinerary.noActivities') }}
+                  </p>
+                }
+              </div>
             }
-          </div>
+
+            @if (stopSchedule.stop.ideas.length > 0) {
+              <div class="print-avoid-break rounded-lg border border-dashed border-slate-300 p-3">
+                <h3 class="mb-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-slate-600">
+                  {{ i18n.t('print.savedIdeasForStop', {stop: stopSchedule.stop.name}) }}
+                </h3>
+                <ul class="flex flex-col gap-1 text-xs">
+                  @for (idea of stopSchedule.stop.ideas; track idea.id) {
+                    <li class="flex flex-wrap items-baseline gap-1.5">
+                      <span class="rounded border border-slate-200 px-1.5 py-0 font-mono text-[9.5px] uppercase tracking-wider text-slate-600">
+                        {{ getActivityCategoryLabel(idea.category) }}
+                      </span>
+                      <span class="font-medium text-slate-900">{{ idea.title }}</span>
+                      @if (formatDuration(idea.durationMinutes); as dur) {
+                        <span class="font-mono text-[10px] text-slate-500">{{ dur }}</span>
+                      }
+                      @if (idea.place; as place) {
+                        <span class="font-mono text-[10px] text-slate-500">({{ place.name }})</span>
+                      }
+                      @if (getDocumentRefLabel(idea.documentId); as docRef) {
+                        <span class="font-mono text-[10px] text-slate-500">
+                          · {{ i18n.t('print.docRefPrefix') }}: {{ docRef }}
+                        </span>
+                      }
+                      @if (idea.notes) {
+                        <span class="text-[11px] text-slate-600">— {{ idea.notes }}</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          }
+        } @else {
+          @for (daySchedule of schedule().allDays; track daySchedule.dayId) {
+            <div class="print-avoid-break rounded-lg border border-slate-200 p-3">
+              <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h3 class="font-serif text-sm font-semibold text-slate-900">
+                    {{ i18n.t('journey.dayNumber', {day: daySchedule.dayNumber}) }}
+                    @if (daySchedule.date; as date) {
+                      <span class="ml-1.5 font-mono text-[11px] font-medium text-slate-500">
+                        {{ i18n.formatFullWeekdayDate(date) }}
+                      </span>
+                    }
+                  </h3>
+                  @if (daySchedule.day.title) {
+                    <p class="mt-0.5 text-xs text-slate-600">{{ daySchedule.day.title }}</p>
+                  }
+                </div>
+                @if (formatDuration(daySchedule.plannedMinutes); as planned) {
+                  <span class="font-mono text-[10px] text-slate-500">{{ planned }}</span>
+                }
+              </div>
+              @if (daySchedule.day.activities.length > 0) {
+                <ul class="flex flex-col gap-1.5 text-xs">
+                  @for (act of daySchedule.day.activities; track act.id) {
+                    <li class="flex items-start gap-2.5">
+                      <span class="w-12 shrink-0 font-mono text-[11px] font-semibold text-slate-500">
+                        {{ act.time || '—' }}
+                      </span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-baseline gap-1.5">
+                          <span class="rounded border border-slate-200 px-1.5 py-0 font-mono text-[9.5px] uppercase tracking-wider text-slate-600">
+                            {{ getActivityCategoryLabel(act.category) }}
+                          </span>
+                          <span class="font-semibold text-slate-900">{{ act.title }}</span>
+                          @if (formatDuration(act.durationMinutes); as dur) {
+                            <span class="font-mono text-[10px] text-slate-500">{{ dur }}</span>
+                          }
+                          @if (act.place; as place) {
+                            <span class="font-mono text-[10px] text-slate-500">({{ place.name }})</span>
+                          }
+                          @if (getDocumentRefLabel(act.documentId); as docRef) {
+                            <span class="font-mono text-[10px] text-slate-500">
+                              · {{ i18n.t('print.docRefPrefix') }}: {{ docRef }}
+                            </span>
+                          }
+                        </div>
+                        @if (act.notes) {
+                          <p class="mt-0.5 text-[11px] text-slate-600">{{ act.notes }}</p>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="text-xs italic text-slate-400">
+                  {{ i18n.t('itinerary.noActivities') }}
+                </p>
+              }
+            </div>
+          }
         }
       </div>
     </section>

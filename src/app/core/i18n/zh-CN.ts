@@ -515,6 +515,15 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'tripModal.starterPackingLabel': '初始行李模板',
   'tripModal.nextRoute': '下一步：路线',
   'tripModal.createTrip': '创建行程',
+  'tripModal.derivedEndLabel': '推算返程与总时长',
+  'tripModal.derivedDurationHint':
+    '由站点天数自动推算 · 修改出发日期将同步顺移所有日期',
+  'tripModal.derivedEndUndated': '设置出发日期后自动推算返程日期',
+  'tripModal.decreaseStopDaysAria': '减少 {name} 的天数',
+  'tripModal.increaseStopDaysAria': '增加 {name} 的天数',
+  'tripModal.totalAllocatedDays': '总计：{count}',
+  'tripModal.kindCity': '城市',
+  'tripModal.kindVenue': '地点',
 
   // Color Swatches
   'color.cobalt': '钴蓝',
@@ -565,6 +574,14 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'locationModal.stayRangeInvalid': '离开日期不能早于抵达日期。',
   'locationModal.tip': '提示：可在上方搜索、直接点击地图，或手动输入经纬度。',
   'locationModal.addButton': '添加地点',
+  'locationModal.editStopTitle': '编辑站点',
+  'locationModal.addStopTitle': '添加行程站点',
+  'locationModal.stopNameLabel': '站点名称',
+  'locationModal.hotelLabel': '酒店 / 住宿基地（可选）',
+  'locationModal.coordsAdvanced': '坐标与高级选项',
+  'locationModal.coordsEmpty': '暂无坐标',
+  'locationModal.stopTip':
+    '提示：在上方搜索可更新站点，添加酒店住宿基地，或展开坐标手动输入。',
 
   // Bucket List Modal
   'bucketModal.editTitle': '编辑心愿清单',
@@ -696,6 +713,14 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'print.linksSection': '链接与资源',
   'print.categoryBreakdown': '分类汇总',
   'print.attachmentLabel': '附件：{name}',
+  'print.stopColumn': '站点与酒店',
+  'print.stayColumn': '停留与晚数',
+  'print.transitColumn': '抵达交通',
+  'print.coordsColumn': '坐标',
+  'print.transferLabel': '换乘交通',
+  'print.savedIdeasForStop': '待安排灵感 · {stop}',
+  'print.docRefPrefix': '凭证',
+  'print.unscheduledBadge': '灵感',
 
   // PWA & Connectivity
   'pwa.offlineBadge': '离线',

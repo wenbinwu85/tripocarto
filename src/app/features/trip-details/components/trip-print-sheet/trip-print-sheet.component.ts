@@ -7,24 +7,27 @@ import {
   input,
 } from '@angular/core';
 import {
+  ActivityCategory,
   DEFAULT_CURRENCY,
   Expense,
   ExpenseCategory,
-  Location,
   PackingItem,
+  RouteLeg,
   Trip,
 } from '../../../../core/models/trip.model';
 import {getExpenseHomeAmount} from '../../../../core/services/currency.service';
 import {I18nService} from '../../../../core/services/i18n.service';
 import {formatByteSize} from '../../../../core/services/media-storage.service';
-import {
-  calculateNights,
-  calculateTripDurationDays,
-} from '../../../../core/utils/date.utils';
+import {calculateTripDurationDays} from '../../../../core/utils/date.utils';
 import {
   calculateRouteDistanceKm,
   haversineDistanceKm,
 } from '../../../../core/utils/geo.utils';
+import {
+  DerivedStopSchedule,
+  deriveTripSchedule,
+  formatDurationMinutes,
+} from '../../../../core/utils/trip-schedule.utils';
 
 @Component({
   selector: 'app-trip-print-sheet',
@@ -41,26 +44,36 @@ export class TripPrintSheetComponent {
     this.i18n.formatShortDate(new Date()),
   );
 
-  protected readonly sortedLocations = computed(() =>
-    [...this.trip().locations].sort((a, b) => a.order - b.order),
-  );
+  protected readonly schedule = computed(() => deriveTripSchedule(this.trip()));
 
-  protected readonly dateRangeLabel = computed(() =>
-    this.i18n.formatTripDateRange(this.trip().startDate, this.trip().endDate),
-  );
+  protected readonly hasItinerarySection = computed(() => {
+    const s = this.schedule();
+    return (
+      s.allDays.length > 0 || s.stops.some(st => st.stop.ideas.length > 0)
+    );
+  });
+
+  protected readonly dateRangeLabel = computed(() => {
+    const s = this.schedule();
+    return this.i18n.formatTripDateRange(
+      s.effectiveStartDate,
+      s.effectiveEndDate,
+    );
+  });
 
   protected readonly durationLabel = computed(() => {
-    const days = calculateTripDurationDays(
-      this.trip().startDate,
-      this.trip().endDate,
-    );
-    return days !== null ? this.i18n.formatDaysCount(days) : null;
+    const s = this.schedule();
+    const days =
+      s.totalDays > 0
+        ? s.totalDays
+        : calculateTripDurationDays(s.effectiveStartDate, s.effectiveEndDate);
+    return days !== null && days > 0 ? this.i18n.formatDaysCount(days) : null;
   });
 
   protected readonly routeDistanceLabel = computed(() => {
-    const locs = this.sortedLocations();
-    if (locs.length < 2) return null;
-    const km = calculateRouteDistanceKm(locs);
+    const stops = this.trip().stops;
+    if (stops.length < 2) return null;
+    const km = calculateRouteDistanceKm(stops);
     return km > 0 ? this.i18n.formatDistance(km) : null;
   });
 
@@ -84,10 +97,10 @@ export class TripPrintSheetComponent {
 
   protected readonly perDaySpent = computed<number | null>(() => {
     const spent = this.totalSpent();
-    const days = calculateTripDurationDays(
-      this.trip().startDate,
-      this.trip().endDate,
-    );
+    const current = this.trip();
+    const days =
+      this.schedule().totalDays ||
+      calculateTripDurationDays(current.startDate, current.endDate);
     return spent > 0 && days && days > 0 ? spent / days : null;
   });
 
@@ -121,6 +134,14 @@ export class TripPrintSheetComponent {
     return [...map.entries()].map(([category, items]) => ({category, items}));
   });
 
+  private readonly documentById = computed(() => {
+    const map = new Map<string, Trip['documents'][number]>();
+    for (const doc of this.trip().documents ?? []) {
+      map.set(doc.id, doc);
+    }
+    return map;
+  });
+
   protected getHomeAmount(exp: Expense): number {
     return getExpenseHomeAmount(exp, this.homeCurrency());
   }
@@ -132,28 +153,111 @@ export class TripPrintSheetComponent {
     );
   }
 
-  protected getStopStayLabel(loc: Location): string | null {
-    if (!loc.arrivalDate) return null;
-    const range = loc.departureDate
-      ? `${this.i18n.formatMonthDay(loc.arrivalDate)} – ${this.i18n.formatMonthDay(loc.departureDate)}`
-      : this.i18n.formatMonthDay(loc.arrivalDate);
-    const nights = calculateNights(loc.arrivalDate, loc.departureDate);
-    if (nights !== null && nights > 0) {
-      return `${range} (${this.i18n.formatNightsCount(nights)})`;
+  protected getStopStayLabel(stopSchedule: DerivedStopSchedule): string {
+    if (stopSchedule.isPassThrough) {
+      const passLabel = this.i18n.t('journey.passThrough');
+      return stopSchedule.arrivalDate
+        ? `${this.i18n.formatMonthDay(stopSchedule.arrivalDate)} · ${passLabel}`
+        : passLabel;
     }
-    return range;
+
+    if (stopSchedule.arrivalDate) {
+      const startLabel = this.i18n.formatMonthDay(stopSchedule.arrivalDate);
+      const range =
+        stopSchedule.departureDate &&
+        stopSchedule.departureDate !== stopSchedule.arrivalDate
+          ? `${startLabel} – ${this.i18n.formatMonthDay(stopSchedule.departureDate)}`
+          : startLabel;
+      const countLabel =
+        stopSchedule.nights > 0
+          ? this.i18n.formatNightsCount(stopSchedule.nights)
+          : this.i18n.formatDaysCount(stopSchedule.dayCount);
+      return `${range} (${countLabel})`;
+    }
+
+    if (stopSchedule.nights > 0) {
+      return `${this.i18n.formatDaysCount(stopSchedule.dayCount)} · ${this.i18n.formatNightsCount(stopSchedule.nights)}`;
+    }
+    return this.i18n.formatDaysCount(stopSchedule.dayCount);
   }
 
-  protected getLegDistanceLabel(index: number): string | null {
-    const locs = this.sortedLocations();
-    if (index <= 0 || index >= locs.length) return null;
-    const km = haversineDistanceKm(locs[index - 1], locs[index]);
-    return km > 0 ? this.i18n.formatDistance(km) : null;
+  protected getLegDistanceLabel(leg?: RouteLeg, stopIndex?: number): string | null {
+    const stopById = this.schedule().stopById;
+    if (leg) {
+      const from = stopById.get(leg.fromStopId)?.stop;
+      const to = stopById.get(leg.toStopId)?.stop;
+      if (from && to) {
+        const km = haversineDistanceKm(from, to);
+        return km > 0 ? this.i18n.formatDistance(km) : null;
+      }
+    }
+    if (stopIndex !== undefined && stopIndex > 0) {
+      const stops = this.trip().stops;
+      if (stopIndex < stops.length) {
+        const km = haversineDistanceKm(stops[stopIndex - 1], stops[stopIndex]);
+        return km > 0 ? this.i18n.formatDistance(km) : null;
+      }
+    }
+    return null;
   }
 
-  protected getLinkedStopName(locationId?: string): string | null {
-    if (!locationId) return null;
-    return this.sortedLocations().find(l => l.id === locationId)?.name ?? null;
+  protected getLegRouteLabel(leg: RouteLeg): string {
+    const stopById = this.schedule().stopById;
+    const fromName = stopById.get(leg.fromStopId)?.stop.name ?? '';
+    const toName = stopById.get(leg.toStopId)?.stop.name ?? '';
+    return this.i18n.t('leg.transferTitle', {from: fromName, to: toName});
+  }
+
+  protected formatLegMeta(leg?: RouteLeg, stopIndex?: number): string | null {
+    const parts: string[] = [];
+    if (leg?.mode) {
+      parts.push(this.i18n.getTransportModeLabel(leg.mode));
+    }
+    if (leg?.carrier) {
+      parts.push(leg.carrier);
+    }
+    if (leg?.departureTime) {
+      parts.push(leg.departureTime);
+    }
+    if (leg?.durationMinutes) {
+      parts.push(formatDurationMinutes(leg.durationMinutes, this.i18n.isZh()));
+    }
+    const dist = this.getLegDistanceLabel(leg, stopIndex);
+    if (dist) {
+      parts.push(dist);
+    }
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }
+
+  protected getDocumentRefLabel(documentId?: string): string | null {
+    if (!documentId) return null;
+    const doc = this.documentById().get(documentId);
+    if (!doc) return null;
+    return doc.referenceNumber
+      ? `${doc.title} (${doc.referenceNumber})`
+      : doc.title;
+  }
+
+  protected getActivityCategoryLabel(category: ActivityCategory): string {
+    switch (category) {
+      case 'sight':
+        return this.i18n.t('activityCat.sight');
+      case 'food':
+        return this.i18n.t('activityCat.food');
+      case 'lodging':
+        return this.i18n.t('activityCat.lodging');
+      case 'transit':
+        return this.i18n.t('activityCat.transit');
+      case 'note':
+        return this.i18n.t('activityCat.note');
+      case 'activity':
+      default:
+        return this.i18n.t('activityCat.activity');
+    }
+  }
+
+  protected formatDuration(minutes?: number): string | null {
+    return minutes ? formatDurationMinutes(minutes, this.i18n.isZh()) : null;
   }
 
   protected formatMediaSize(bytes: number): string {

@@ -23,6 +23,7 @@ import {
 import {Trip} from '../../../../core/models/trip.model';
 import {I18nService} from '../../../../core/services/i18n.service';
 import {isDateInTripRange} from '../../../../core/utils/date.utils';
+import {deriveTripSchedule} from '../../../../core/utils/trip-schedule.utils';
 
 @Component({
   selector: 'app-dashboard-calendar',
@@ -117,14 +118,24 @@ export class DashboardCalendarComponent {
     const end = endOfWeek(endOfMonth(month));
     const days = eachDayOfInterval({start, end});
     const currentTrips = this.trips();
+    const scheduledTrips = currentTrips.map(trip => ({
+      trip,
+      schedule: deriveTripSchedule(trip),
+    }));
 
     return days.map(date => ({
       date,
       isCurrentMonth: isSameMonth(date, month),
       isToday: isToday(date),
-      trips: currentTrips.filter(trip =>
-        isDateInTripRange(date, trip.startDate, trip.endDate),
-      ),
+      trips: scheduledTrips
+        .filter(({schedule}) =>
+          isDateInTripRange(
+            date,
+            schedule.effectiveStartDate,
+            schedule.effectiveEndDate,
+          ),
+        )
+        .map(({trip}) => trip),
     }));
   });
 

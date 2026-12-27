@@ -27,6 +27,7 @@ import {
 import {I18nService} from '../../../../core/services/i18n.service';
 import {TripService} from '../../../../core/services/trip.service';
 import {calculateTripDurationDays} from '../../../../core/utils/date.utils';
+import {deriveTripSchedule} from '../../../../core/utils/trip-schedule.utils';
 
 interface ExpenseDatum {
   category: ExpenseCategory;
@@ -101,7 +102,9 @@ export class TripBudgetTabComponent implements OnDestroy {
     const spent = this.totalSpent();
     const current = this.trip();
     if (spent <= 0) return null;
-    const days = calculateTripDurationDays(current.startDate, current.endDate);
+    const days =
+      deriveTripSchedule(current).totalDays ||
+      calculateTripDurationDays(current.startDate, current.endDate);
     return days && days > 0 ? spent / days : null;
   });
 

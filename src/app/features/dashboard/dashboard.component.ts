@@ -104,7 +104,7 @@ export class DashboardComponent {
         trip =>
           trip.name.toLowerCase().includes(query) ||
           trip.description.toLowerCase().includes(query) ||
-          trip.locations.some(loc => loc.name.toLowerCase().includes(query)),
+          trip.stops.some(stop => stop.name.toLowerCase().includes(query)),
       );
     }
 

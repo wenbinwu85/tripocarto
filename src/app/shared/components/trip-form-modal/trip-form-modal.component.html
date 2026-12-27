@@ -197,8 +197,8 @@
       </div>
     </div>
 
-    <!-- Dates + Live Duration Pill -->
-    <div class="grid grid-cols-2 gap-4">
+    <!-- Dates + Live Duration Pill / Derived End Summary -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div class="flex flex-col gap-1.5">
         <label for="tripStart" class="text-sm font-medium text-slate-700">
           {{ i18n.t('tripModal.startDateLabel') }}
@@ -210,24 +210,53 @@
           class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 font-mono text-xs transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
         />
       </div>
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <label for="tripEnd" class="text-sm font-medium text-slate-700">
-            {{ i18n.t('tripModal.endDateLabel') }}
-          </label>
-          @if (durationDays(); as days) {
-            <span class="rounded-full bg-[#f3f0ea] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700">
-              {{ i18n.formatDaysCount(days) }}
+
+      @if (tripId() && editingTripTotalDays() > 0) {
+        <div class="flex flex-col gap-1.5">
+          <span class="text-sm font-medium text-slate-700">
+            {{ i18n.t('tripModal.derivedEndLabel') }}
+          </span>
+          <div class="flex min-h-[38px] flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-900/10 bg-[#f3f0ea]/70 px-3 py-1.5">
+            @if (derivedEndDate(); as derivedEnd) {
+              <span class="font-mono text-xs font-medium text-slate-800">
+                {{ i18n.formatShortDate(derivedEnd) }}
+              </span>
+            } @else {
+              <span class="text-[11px] italic text-slate-500">
+                {{ i18n.t('tripModal.derivedEndUndated') }}
+              </span>
+            }
+            <span class="rounded-full bg-white px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700">
+              {{ i18n.formatDaysCount(editingTripTotalDays()) }}
+              @if (editingTripTotalNights() > 0) {
+                · {{ i18n.formatNightsCount(editingTripTotalNights()) }}
+              }
             </span>
-          }
+          </div>
+          <p class="text-[11px] text-slate-500">
+            {{ i18n.t('tripModal.derivedDurationHint') }}
+          </p>
         </div>
-        <input
-          id="tripEnd"
-          type="date"
-          formControlName="endDate"
-          class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 font-mono text-xs transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
-        />
-      </div>
+      } @else {
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="tripEnd" class="text-sm font-medium text-slate-700">
+              {{ i18n.t('tripModal.endDateLabel') }}
+            </label>
+            @if (durationDays(); as days) {
+              <span class="rounded-full bg-[#f3f0ea] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700">
+                {{ i18n.formatDaysCount(days) }}
+              </span>
+            }
+          </div>
+          <input
+            id="tripEnd"
+            type="date"
+            formControlName="endDate"
+            class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 font-mono text-xs transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+          />
+        </div>
+      }
     </div>
 
     @if (tripForm.hasError('dateRangeInvalid')) {
@@ -247,25 +276,6 @@
           {{ i18n.t('tripModal.switchToPast') }}
         </button>
       </div>
-    }
-
-    @if (tripId() && startDateDeltaDays() !== 0 && shiftableScheduleCount() > 0) {
-      <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#d95d39]/25 bg-[#d95d39]/8 px-3 py-2.5 text-xs font-medium text-slate-800">
-        <input
-          type="checkbox"
-          [checked]="shiftScheduleWithDates()"
-          (change)="toggleShiftSchedule($event)"
-          class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39]"
-        />
-        <span>
-          {{
-            i18n.t('tripModal.shiftScheduleLabel', {
-              count: shiftableScheduleCount(),
-              delta: i18n.formatDayDelta(startDateDeltaDays()),
-            })
-          }}
-        </span>
-      </label>
     }
   } @else {
     <!-- Step 2: Initial Stops & Setup -->
@@ -309,8 +319,15 @@
               <span class="truncate font-medium text-slate-800">
                 {{ result.displayName }}
               </span>
-              <span class="shrink-0 font-mono text-[10.5px] text-slate-400">
-                {{ result.lat.toFixed(2) }}, {{ result.lng.toFixed(2) }}
+              <span class="flex shrink-0 items-center gap-1.5">
+                @if (result.kind) {
+                  <span class="rounded-full bg-[#f3f0ea] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-slate-600">
+                    {{ result.kind === 'city' ? i18n.t('tripModal.kindCity') : i18n.t('tripModal.kindVenue') }}
+                  </span>
+                }
+                <span class="font-mono text-[10.5px] text-slate-400">
+                  {{ result.lat.toFixed(2) }}, {{ result.lng.toFixed(2) }}
+                </span>
               </span>
             </button>
           }
@@ -319,58 +336,59 @@
     </div>
 
     @if (initialStops().length > 0) {
-      <div class="flex flex-wrap gap-2">
-        @for (stop of initialStops(); track stop.name + stop.lat + stop.lng; let idx = $index) {
-          <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-900/10 bg-white py-1 pr-1.5 pl-2 text-xs font-medium text-slate-800 shadow-sm">
-            <span
-              class="flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9.5px] font-semibold text-white"
-              [style.backgroundColor]="colorValue()"
-            >
-              {{ idx + 1 }}
-            </span>
-            <span class="max-w-[160px] truncate">{{ stop.name }}</span>
-            <button
-              type="button"
-              (click)="removeInitialStop(idx)"
-              class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-800"
-              [attr.aria-label]="i18n.t('tripModal.removeStopAria', {name: stop.name})"
-            >
-              <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>
-            </button>
-          </div>
-        }
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap gap-2">
+          @for (stop of initialStops(); track stop.name + stop.lat + stop.lng + $index; let idx = $index) {
+            <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-900/10 bg-white py-1 pr-1 pl-2 text-xs font-medium text-slate-800 shadow-sm">
+              <span
+                class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9.5px] font-semibold text-white"
+                [style.backgroundColor]="colorValue()"
+              >
+                {{ idx + 1 }}
+              </span>
+              <span class="max-w-[140px] truncate">{{ stop.name }}</span>
+              <div class="inline-flex items-center gap-0.5 rounded-full border border-slate-900/10 bg-[#f3f0ea]/80 px-0.5 py-0.5">
+                <button
+                  type="button"
+                  (click)="stepInitialStopDays(idx, -1)"
+                  [disabled]="stop.daysCount <= 1"
+                  [attr.aria-label]="i18n.t('tripModal.decreaseStopDaysAria', {name: stop.name})"
+                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
+                >
+                  −
+                </button>
+                <span class="min-w-[26px] text-center font-mono text-[10.5px] font-semibold text-slate-900">
+                  {{ i18n.formatDurationShort(stop.daysCount) }}
+                </span>
+                <button
+                  type="button"
+                  (click)="stepInitialStopDays(idx, 1)"
+                  [disabled]="stop.daysCount >= 31"
+                  [attr.aria-label]="i18n.t('tripModal.increaseStopDaysAria', {name: stop.name})"
+                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
+                >
+                  +
+                </button>
+              </div>
+              <button
+                type="button"
+                (click)="removeInitialStop(idx)"
+                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-800 sm:h-7 sm:w-7"
+                [attr.aria-label]="i18n.t('tripModal.removeStopAria', {name: stop.name})"
+              >
+                <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>
+              </button>
+            </div>
+          }
+        </div>
+        <p class="font-mono text-[10.5px] text-slate-500">
+          {{ i18n.t('tripModal.totalAllocatedDays', {count: i18n.formatDaysCount(totalAllocatedDays())}) }}
+        </p>
       </div>
     } @else {
       <p class="rounded-xl border border-dashed border-slate-900/12 bg-white/50 px-3 py-2.5 text-xs italic text-slate-500">
         {{ i18n.t('tripModal.noStopsHint') }}
       </p>
-    }
-
-    <!-- Auto-Generate Itinerary Days -->
-    @if (generatedDateRange().length > 0) {
-      <label class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-slate-900/10 bg-white/80 p-3.5 transition-colors hover:bg-white">
-        <div class="flex items-center gap-3">
-          <input
-            type="checkbox"
-            [checked]="autoGenerateDays()"
-            (change)="toggleAutoGenerateDays($event)"
-            class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39]"
-          />
-          <div>
-            <p class="text-sm font-semibold text-slate-900">
-              {{
-                i18n.t('tripModal.createItineraryDays', {
-                  count: i18n.formatDaysCount(generatedDateRange().length),
-                })
-              }}
-            </p>
-            <p class="font-mono text-[10.5px] text-slate-500">
-              {{ startDateValue() }} → {{ endDateValue() }}
-            </p>
-          </div>
-        </div>
-        <mat-icon class="h-[18px] w-[18px] text-[18px] text-[#d95d39]">event_note</mat-icon>
-      </label>
     }
 
     <!-- Starter Packing List Preset -->

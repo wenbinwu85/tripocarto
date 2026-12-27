@@ -9,6 +9,7 @@ import {Trip} from '../../../core/models/trip.model';
 import {I18nService} from '../../../core/services/i18n.service';
 import {TripService} from '../../../core/services/trip.service';
 import {PACKING_PRESET_SPECS} from '../../../core/utils/trip-presets';
+import {deriveTripSchedule} from '../../../core/utils/trip-schedule.utils';
 import {TripFormModalComponent} from './trip-form-modal.component';
 
 describe('TripFormModalComponent', () => {
@@ -28,6 +29,25 @@ describe('TripFormModalComponent', () => {
     vi.useRealTimers();
     localStorage.clear();
   });
+
+  function flushSearchAll(
+    cityResults: {
+      name: string;
+      admin1?: string;
+      country: string;
+      latitude: number;
+      longitude: number;
+    }[],
+  ): void {
+    const photonReq = httpTesting.expectOne(r =>
+      r.url.includes('photon.komoot.io/api/'),
+    );
+    photonReq.flush({features: []});
+    const openMeteoReq = httpTesting.expectOne(r =>
+      r.url.includes('geocoding-api.open-meteo.com/v1/search'),
+    );
+    openMeteoReq.flush({results: cityResults});
+  }
 
   it('flags invalid date ranges when endDate is earlier than startDate', () => {
     const fixture = TestBed.createComponent(TripFormModalComponent);
@@ -84,7 +104,7 @@ describe('TripFormModalComponent', () => {
     expect(el.textContent).not.toContain('These dates have already passed.');
   });
 
-  it('creates a trip through the 2-step wizard with stops, itinerary days, packing preset, and budget', () => {
+  it('creates a trip through the 2-step wizard with auto-split StopDays, steppers, packing preset, and budget', () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(TripFormModalComponent);
     const component = fixture.componentInstance;
@@ -96,11 +116,11 @@ describe('TripFormModalComponent', () => {
     fixture.detectChanges();
 
     component.tripForm.patchValue({
-      name: 'Kyoto Escape',
+      name: 'Japan Spring',
       description: 'Temples and tea houses',
       status: 'planned',
       startDate: '2027-05-01',
-      endDate: '2027-05-03',
+      endDate: '2027-05-05', // 5 days
       color: '#d95d39',
       budgetTotal: 2500,
     });
@@ -116,36 +136,58 @@ describe('TripFormModalComponent', () => {
     fixture.detectChanges();
     expect(component.wizardStep()).toBe(2);
 
-    // Search for an initial stop
+    // Search and add Tokyo -> gets all 5 days
     const searchInput = el.querySelector<HTMLInputElement>('#wizardStopSearch');
     expect(searchInput).not.toBeNull();
+    searchInput!.value = 'Tokyo';
+    searchInput!.dispatchEvent(new Event('input'));
+    vi.advanceTimersByTime(350);
+    flushSearchAll([
+      {
+        name: 'Tokyo',
+        admin1: 'Tokyo',
+        country: 'Japan',
+        latitude: 35.6762,
+        longitude: 139.6503,
+      },
+    ]);
+    fixture.detectChanges();
+
+    Array.from(el.querySelectorAll('button'))
+      .find(btn => btn.textContent?.includes('Tokyo, Japan'))
+      ?.click();
+    fixture.detectChanges();
+    expect(component.initialStops().map(s => s.daysCount)).toEqual([5]);
+
+    // Search and add Kyoto -> auto-splits 5 days as [3, 2]
     searchInput!.value = 'Kyoto';
     searchInput!.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(350);
-
-    const req = httpTesting.expectOne(r =>
-      r.url.includes('geocoding-api.open-meteo.com/v1/search'),
-    );
-    req.flush({
-      results: [
-        {
-          name: 'Kyoto',
-          admin1: 'Kyoto',
-          country: 'Japan',
-          latitude: 35.0116,
-          longitude: 135.7681,
-        },
-      ],
-    });
+    flushSearchAll([
+      {
+        name: 'Kyoto',
+        admin1: 'Kyoto',
+        country: 'Japan',
+        latitude: 35.0116,
+        longitude: 135.7681,
+      },
+    ]);
     fixture.detectChanges();
 
-    const resultBtn = Array.from(el.querySelectorAll('button')).find(btn =>
-      btn.textContent?.includes('Kyoto, Japan'),
-    );
-    expect(resultBtn).toBeDefined();
-    resultBtn?.click();
+    Array.from(el.querySelectorAll('button'))
+      .find(btn => btn.textContent?.includes('Kyoto, Japan'))
+      ?.click();
     fixture.detectChanges();
-    expect(component.initialStops().length).toBe(1);
+    expect(component.initialStops().map(s => s.daysCount)).toEqual([3, 2]);
+
+    // Step Kyoto up by +1 -> [3, 3]
+    const incKyotoBtn = el.querySelector<HTMLButtonElement>(
+      'button[aria-label="Increase days for Kyoto, Japan"]',
+    );
+    expect(incKyotoBtn).not.toBeNull();
+    incKyotoBtn?.click();
+    fixture.detectChanges();
+    expect(component.initialStops().map(s => s.daysCount)).toEqual([3, 3]);
 
     // Select City Break packing preset
     const presetBtn = Array.from(el.querySelectorAll('button')).find(btn =>
@@ -163,22 +205,71 @@ describe('TripFormModalComponent', () => {
     expect(closeSpy).toHaveBeenCalledTimes(1);
 
     const createdTrip = createdSpy.mock.calls[0][0];
-    expect(createdTrip.name).toBe('Kyoto Escape');
+    expect(createdTrip.name).toBe('Japan Spring');
     expect(createdTrip.budget?.total).toBe(2500);
-    expect(createdTrip.locations.length).toBe(1);
-    expect(createdTrip.locations[0].name).toBe('Kyoto, Japan');
-    expect(createdTrip.itinerary?.map(d => d.date)).toEqual([
-      '2027-05-01',
-      '2027-05-02',
-      '2027-05-03',
+    expect(createdTrip.legs).toEqual([]);
+    expect(createdTrip.stops.map(s => s.name)).toEqual([
+      'Tokyo, Japan',
+      'Kyoto, Japan',
     ]);
+    expect(createdTrip.stops.map(s => s.days.length)).toEqual([3, 3]);
+    expect(deriveTripSchedule(createdTrip).effectiveEndDate).toBe('2027-05-06');
     expect(createdTrip.packingList?.length).toBe(
       PACKING_PRESET_SPECS.city.length,
     );
     expect(tripService.getTrip(createdTrip.id)).toBeDefined();
   });
 
-  it('offers to shift itinerary days and stop dates when editing startDate', () => {
+  it('defaults undated initial stops to 2 days and supports decrementing to min 1 day', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(TripFormModalComponent);
+    const component = fixture.componentInstance;
+    const createdSpy = vi.fn<(trip: Trip) => void>();
+    component.tripCreated.subscribe(createdSpy);
+    fixture.detectChanges();
+
+    component.tripForm.patchValue({name: 'Flexible Trip'});
+    fixture.detectChanges();
+    component['goToStep2']();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector<HTMLInputElement>('#wizardStopSearch');
+    searchInput!.value = 'Lisbon';
+    searchInput!.dispatchEvent(new Event('input'));
+    vi.advanceTimersByTime(350);
+    flushSearchAll([
+      {
+        name: 'Lisbon',
+        country: 'Portugal',
+        latitude: 38.7223,
+        longitude: -9.1393,
+      },
+    ]);
+    fixture.detectChanges();
+
+    Array.from(el.querySelectorAll('button'))
+      .find(btn => btn.textContent?.includes('Lisbon, Portugal'))
+      ?.click();
+    fixture.detectChanges();
+    expect(component.initialStops()[0].daysCount).toBe(2);
+
+    const decBtn = el.querySelector<HTMLButtonElement>(
+      'button[aria-label="Decrease days for Lisbon, Portugal"]',
+    );
+    decBtn?.click();
+    fixture.detectChanges();
+    expect(component.initialStops()[0].daysCount).toBe(1);
+    expect(decBtn?.disabled).toBe(true);
+
+    component.onSubmit();
+    const createdTrip = createdSpy.mock.calls[0][0];
+    expect(createdTrip.startDate).toBeUndefined();
+    expect(createdTrip.stops[0].days.length).toBe(1);
+    expect(createdTrip.legs).toEqual([]);
+  });
+
+  it('shows derived end/duration and auto-shifts dates when editing startDate (no shift checkbox)', () => {
     const tripService = TestBed.inject(TripService);
     const trip = tripService.addTrip({
       name: 'Editable Trip',
@@ -187,74 +278,50 @@ describe('TripFormModalComponent', () => {
       color: '#2563eb',
       startDate: '2027-06-01',
       endDate: '2027-06-02',
-      locations: [
+      stops: [
         {
-          id: 'loc-1',
+          id: 'stop-1',
           name: 'Oslo, Norway',
           lat: 59.91,
           lng: 10.75,
-          order: 0,
-          arrivalDate: '2027-06-01',
-          departureDate: '2027-06-02',
+          days: [
+            {id: 'd-1', activities: []},
+            {id: 'd-2', activities: []},
+          ],
+          ideas: [],
         },
       ],
+      legs: [],
       notes: '',
       links: [],
       photos: [],
     });
-    tripService.generateItineraryDaysFromDates(trip.id);
 
     const fixture = TestBed.createComponent(TripFormModalComponent);
     fixture.componentRef.setInput('tripId', trip.id);
     fixture.detectChanges();
 
-    fixture.componentInstance.tripForm.patchValue({
-      startDate: '2027-06-04',
-      endDate: '2027-06-05',
-    });
-    fixture.detectChanges();
-
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Shift 3 itinerary days & stop dates (+3d)');
+    expect(el.querySelector('#tripEnd')).toBeNull();
+    expect(el.textContent).toContain('Derived End & Duration');
+    expect(el.textContent).toContain('2 days');
+    expect(el.textContent).not.toContain('Shift');
 
-    // Submit with checkbox checked (default true)
+    // Moving startDate past original endDate stays valid because endDate is derived
+    fixture.componentInstance.tripForm.patchValue({startDate: '2027-06-10'});
+    fixture.detectChanges();
+    expect(fixture.componentInstance.tripForm.valid).toBe(true);
+    expect(el.textContent).toContain('Jun 11, 2027');
+
     fixture.componentInstance.onSubmit();
-    expect(tripService.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-06-04',
-      '2027-06-05',
-    ]);
-    expect(tripService.getTrip(trip.id)!.locations[0].arrivalDate).toBe(
-      '2027-06-04',
-    );
-
-    // Undo reverts trip startDate/endDate, itinerary days, and stop dates atomically
-    expect(tripService.undoLastAction()).toBe(true);
-    expect(tripService.getTrip(trip.id)!.startDate).toBe('2027-06-01');
-    expect(tripService.getTrip(trip.id)!.endDate).toBe('2027-06-02');
-    expect(tripService.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-06-01',
-      '2027-06-02',
-    ]);
-    expect(tripService.getTrip(trip.id)!.locations[0].arrivalDate).toBe(
-      '2027-06-01',
-    );
-
-    // Reopen and shift while unchecked -> leaves itinerary & stop dates untouched
-    const fixture2 = TestBed.createComponent(TripFormModalComponent);
-    fixture2.componentRef.setInput('tripId', trip.id);
-    fixture2.detectChanges();
-    fixture2.componentInstance.tripForm.patchValue({
-      startDate: '2027-06-10',
-      endDate: '2027-06-11',
-    });
-    fixture2.componentInstance.shiftScheduleWithDates.set(false);
-    fixture2.detectChanges();
-    fixture2.componentInstance.onSubmit();
-
-    expect(tripService.getTrip(trip.id)!.startDate).toBe('2027-06-10');
-    expect(tripService.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-06-01',
-      '2027-06-02',
+    const updated = tripService.getTrip(trip.id)!;
+    const schedule = deriveTripSchedule(updated);
+    expect(updated.startDate).toBe('2027-06-10');
+    expect(schedule.effectiveStartDate).toBe('2027-06-10');
+    expect(schedule.effectiveEndDate).toBe('2027-06-11');
+    expect(schedule.allDays.map(d => d.date)).toEqual([
+      '2027-06-10',
+      '2027-06-11',
     ]);
   });
 

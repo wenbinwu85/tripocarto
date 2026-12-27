@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
   output,
@@ -12,6 +13,7 @@ import {Trip, TripSortOption} from '../../../../core/models/trip.model';
 import {I18nService} from '../../../../core/services/i18n.service';
 import {calculateTripDurationDays} from '../../../../core/utils/date.utils';
 import {calculateRouteDistanceKm} from '../../../../core/utils/geo.utils';
+import {deriveTripSchedule} from '../../../../core/utils/trip-schedule.utils';
 
 @Component({
   selector: 'app-dashboard-journeys-list',
@@ -36,7 +38,8 @@ import {calculateRouteDistanceKm} from '../../../../core/utils/geo.utils';
     </div>
 
     <div class="flex flex-col gap-3">
-      @for (trip of trips(); track trip.id) {
+      @for (card of tripCards(); track card.trip.id) {
+        @let trip = card.trip;
         <div
           (mouseenter)="hoverTrip.emit(trip.id)"
           (mouseleave)="hoverTrip.emit(null)"
@@ -79,16 +82,16 @@ import {calculateRouteDistanceKm} from '../../../../core/utils/geo.utils';
               </p>
             }
 
-            @if (trip.locations.length > 0) {
+            @if (trip.stops.length > 0) {
               <div class="mb-2.5 flex items-center gap-1.5 overflow-hidden rounded-xl bg-[#f3f0ea]/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
                 <span
                   class="h-1.5 w-1.5 shrink-0 rounded-full"
                   [style.backgroundColor]="trip.color"
                 ></span>
-                <span class="truncate">{{ getStopChain(trip) }}</span>
-                @if (trip.locations.length > 3) {
+                <span class="truncate">{{ card.stopChain }}</span>
+                @if (trip.stops.length > 3) {
                   <span class="shrink-0 rounded bg-white/80 px-1 font-mono text-[9.5px] text-slate-500">
-                    +{{ trip.locations.length - 3 }}
+                    +{{ trip.stops.length - 3 }}
                   </span>
                 }
               </div>
@@ -98,17 +101,17 @@ import {calculateRouteDistanceKm} from '../../../../core/utils/geo.utils';
               <div class="flex flex-wrap items-center gap-2.5">
                 <span class="flex items-center gap-0.5">
                   <mat-icon class="h-[13px] w-[13px] text-[13px] text-slate-400">place</mat-icon>
-                  {{ trip.locations.length }}
+                  {{ trip.stops.length }}
                 </span>
-                @if (getDurationLabel(trip); as dur) {
+                @if (card.durationLabel; as dur) {
                   <span>{{ dur }}</span>
                 }
-                @if (getDistanceLabel(trip); as dist) {
+                @if (card.distanceLabel; as dist) {
                   <span>{{ dist }}</span>
                 }
               </div>
-              @if (trip.startDate) {
-                <span class="shrink-0">{{ i18n.formatMonthYear(trip.startDate, 'short') }}</span>
+              @if (card.effectiveStartDate; as startDate) {
+                <span class="shrink-0">{{ i18n.formatMonthYear(startDate, 'short') }}</span>
               }
             </div>
           </a>
@@ -181,26 +184,35 @@ export class DashboardJourneysListComponent {
 
   readonly i18n = inject(I18nService);
 
+  protected readonly tripCards = computed(() =>
+    this.trips().map(trip => {
+      const schedule = deriveTripSchedule(trip);
+      const totalDays =
+        schedule.totalDays > 0
+          ? schedule.totalDays
+          : calculateTripDurationDays(
+              schedule.effectiveStartDate,
+              schedule.effectiveEndDate,
+            );
+      const km =
+        trip.stops.length >= 2 ? calculateRouteDistanceKm(trip.stops) : 0;
+      return {
+        trip,
+        stopChain: trip.stops
+          .slice(0, 3)
+          .map(stop => stop.name.split(',')[0].trim())
+          .join(' → '),
+        durationLabel:
+          totalDays !== null && totalDays > 0
+            ? this.i18n.formatDurationShort(totalDays)
+            : null,
+        distanceLabel: km > 0 ? this.i18n.formatDistance(km) : null,
+        effectiveStartDate: schedule.effectiveStartDate,
+      };
+    }),
+  );
+
   protected onSortChange(value: string): void {
     this.sortByChange.emit(value as TripSortOption);
-  }
-
-  protected getStopChain(trip: Trip): string {
-    return [...trip.locations]
-      .sort((a, b) => a.order - b.order)
-      .slice(0, 3)
-      .map(loc => loc.name.split(',')[0].trim())
-      .join(' → ');
-  }
-
-  protected getDurationLabel(trip: Trip): string | null {
-    const days = calculateTripDurationDays(trip.startDate, trip.endDate);
-    return days !== null ? this.i18n.formatDurationShort(days) : null;
-  }
-
-  protected getDistanceLabel(trip: Trip): string | null {
-    if (trip.locations.length < 2) return null;
-    const km = calculateRouteDistanceKm(trip.locations);
-    return km > 0 ? this.i18n.formatDistance(km) : null;
   }
 }

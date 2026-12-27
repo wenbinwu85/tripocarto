@@ -523,6 +523,15 @@ export const EN_MESSAGES = {
   'tripModal.starterPackingLabel': 'Starter Packing List',
   'tripModal.nextRoute': 'Next: Route',
   'tripModal.createTrip': 'Create Trip',
+  'tripModal.derivedEndLabel': 'Derived End & Duration',
+  'tripModal.derivedDurationHint':
+    'Derived from stop days · changing start date shifts all dates',
+  'tripModal.derivedEndUndated': 'Set a start date to calculate end date',
+  'tripModal.decreaseStopDaysAria': 'Decrease days for {name}',
+  'tripModal.increaseStopDaysAria': 'Increase days for {name}',
+  'tripModal.totalAllocatedDays': 'Total: {count}',
+  'tripModal.kindCity': 'City',
+  'tripModal.kindVenue': 'Place',
 
   // Color Swatches
   'color.cobalt': 'Cobalt',
@@ -575,6 +584,14 @@ export const EN_MESSAGES = {
   'locationModal.tip':
     'Tip: Search above, click directly on the map, or enter coordinates manually.',
   'locationModal.addButton': 'Add Location',
+  'locationModal.editStopTitle': 'Edit Stop',
+  'locationModal.addStopTitle': 'Add Stop to Trip',
+  'locationModal.stopNameLabel': 'Stop Name',
+  'locationModal.hotelLabel': 'Hotel / Base Camp (Optional)',
+  'locationModal.coordsAdvanced': 'Coordinates & advanced',
+  'locationModal.coordsEmpty': 'No coordinates yet',
+  'locationModal.stopTip':
+    'Tip: Search above to update this stop, pin a hotel base camp, or expand coordinates for manual entry.',
 
   // Bucket List Modal
   'bucketModal.editTitle': 'Edit Bucket List',
@@ -712,6 +729,14 @@ export const EN_MESSAGES = {
   'print.linksSection': 'Links & Resources',
   'print.categoryBreakdown': 'By Category',
   'print.attachmentLabel': 'Attachment: {name}',
+  'print.stopColumn': 'Stop & Hotel',
+  'print.stayColumn': 'Stay & Nights',
+  'print.transitColumn': 'Incoming Transit',
+  'print.coordsColumn': 'Coords',
+  'print.transferLabel': 'Transfer',
+  'print.savedIdeasForStop': 'Saved Ideas · {stop}',
+  'print.docRefPrefix': 'Doc',
+  'print.unscheduledBadge': 'Idea',
 
   // PWA & Connectivity
   'pwa.offlineBadge': 'Offline',
