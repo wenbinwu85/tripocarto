@@ -1,12 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
@@ -54,6 +56,8 @@ interface PriorityOption {
   labelKey: TranslationKey;
   activeClass: string;
 }
+
+const MAX_NAME_LENGTH = 100;
 
 const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   {
@@ -122,12 +126,37 @@ const VALID_CATEGORY_IDS = new Set<ActivityCategory>(
   CATEGORY_OPTIONS.map(option => option.id),
 );
 
+function capPlaceName(result: GeocodingResult): string {
+  const display = result.displayName.trim();
+  if (display.length <= MAX_NAME_LENGTH) {
+    return display;
+  }
+  const shortName = result.name.trim();
+  const country = result.country?.trim();
+  if (shortName) {
+    if (country && !shortName.includes(country)) {
+      const combined = `${shortName}, ${country}`;
+      if (combined.length <= MAX_NAME_LENGTH) {
+        return combined;
+      }
+    }
+    if (shortName.length <= MAX_NAME_LENGTH) {
+      return shortName;
+    }
+    return shortName.slice(0, MAX_NAME_LENGTH).trimEnd();
+  }
+  return display.slice(0, MAX_NAME_LENGTH).trimEnd();
+}
+
 let nextDropdownId = 0;
 
 @Component({
   selector: 'app-bucket-list-form-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatIconModule, ModalShellComponent],
+  host: {
+    '(document:click)': 'onDocumentClick($event)',
+  },
   template: `
     <app-modal-shell
       [title]="item() ? i18n.t('bucketItemModal.editTitle') : i18n.t('bucketItemModal.addTitle')"
@@ -141,7 +170,11 @@ let nextDropdownId = 0;
         (ngSubmit)="onSubmit()"
         class="flex flex-col gap-4"
       >
-        <div class="relative flex flex-col gap-1.5">
+        <div
+          #searchContainer
+          class="relative flex flex-col gap-1.5"
+          (focusout)="onSearchFocusOut($event)"
+        >
           <label for="bucketPlaceSearch" class="text-sm font-medium text-slate-700">
             {{ i18n.t('locationModal.searchLabel') }}
           </label>
@@ -167,6 +200,7 @@ let nextDropdownId = 0;
               [value]="searchQuery()"
               (input)="onSearchInput($event)"
               (focus)="onSearchFocus()"
+              (keydown.escape)="onSearchEscape($event)"
               [placeholder]="i18n.t('bucketItemModal.searchPlaceholder')"
               class="min-h-10 w-full rounded-xl border border-slate-900/15 bg-white py-2 pr-11 pl-9 text-sm text-slate-900 placeholder:text-slate-400 transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
             />
@@ -181,6 +215,7 @@ let nextDropdownId = 0;
               <button
                 type="button"
                 (click)="clearSearch()"
+                (keydown.escape)="onSearchEscape($event)"
                 [attr.aria-label]="i18n.t('mapSearch.clearAria')"
                 class="absolute top-1/2 right-0 flex min-h-10 min-w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-800"
               >
@@ -203,7 +238,9 @@ let nextDropdownId = 0;
                     type="button"
                     role="option"
                     aria-selected="false"
+                    (mousedown)="$event.preventDefault()"
                     (click)="selectPlace(result)"
+                    (keydown.escape)="onSearchEscape($event)"
                     class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-[#f3f0ea]"
                   >
                     <span
@@ -238,9 +275,23 @@ let nextDropdownId = 0;
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <label for="bucketLocName" class="text-sm font-medium text-slate-700">
-            {{ i18n.t('locationModal.nameLabel') }}
-          </label>
+          <div class="flex items-center justify-between gap-2">
+            <label for="bucketLocName" class="text-sm font-medium text-slate-700">
+              {{ i18n.t('locationModal.nameLabel') }}
+            </label>
+            <span
+              id="bucketLocName-count"
+              class="inline-flex items-center gap-1 font-mono text-[10px]"
+              [class]="showNameMaxLengthError() ? 'font-semibold text-red-600' : 'text-slate-400'"
+            >
+              @if (showNameMaxLengthError()) {
+                <mat-icon aria-hidden="true" class="h-[12px] w-[12px] text-[12px]">
+                  error_outline
+                </mat-icon>
+              }
+              {{ nameLength() }}/{{ maxNameLength }}
+            </span>
+          </div>
           <input
             id="bucketLocName"
             type="text"
@@ -248,7 +299,14 @@ let nextDropdownId = 0;
             required
             formControlName="name"
             [placeholder]="i18n.t('bucketItemModal.namePlaceholder')"
-            class="min-h-10 w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+            [attr.aria-invalid]="showNameMaxLengthError() ? 'true' : 'false'"
+            aria-describedby="bucketLocName-count"
+            class="min-h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-shadow focus:outline-none focus:ring-2"
+            [class]="
+              showNameMaxLengthError()
+                ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20'
+                : 'border-slate-900/15 focus:border-[#d95d39] focus:ring-[#d95d39]/20'
+            "
           />
         </div>
 
@@ -262,7 +320,7 @@ let nextDropdownId = 0;
                 type="button"
                 (click)="toggleCategory(cat.id)"
                 [attr.aria-pressed]="categoryValue() === cat.id"
-                class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30 sm:min-h-8 sm:px-2.5 sm:py-1"
+                class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30"
                 [class]="
                   categoryValue() === cat.id
                     ? cat.activeClass
@@ -391,7 +449,7 @@ let nextDropdownId = 0;
           </div>
 
           <details class="rounded-xl border border-slate-900/10 bg-[#f3f0ea]/50 px-3.5 py-2.5">
-            <summary class="flex min-h-10 cursor-pointer select-none items-center text-xs font-semibold text-slate-700 hover:text-slate-950 sm:min-h-8">
+            <summary class="flex min-h-10 cursor-pointer select-none items-center text-xs font-semibold text-slate-700 hover:text-slate-950">
               {{ i18n.t('locationModal.coordsAdvanced') }}
             </summary>
             <div class="mt-3 grid grid-cols-2 gap-3">
@@ -463,10 +521,15 @@ export class BucketListFormModalComponent implements OnInit {
   private readonly geocodingService = inject(GeocodingService);
   readonly i18n = inject(I18nService);
 
+  private readonly searchContainer =
+    viewChild<ElementRef<HTMLElement>>('searchContainer');
+
   private readonly search$ = new Subject<string>();
   private readonly cancelSearch$ = new Subject<void>();
+  private hasPendingDebounce = false;
   private lastPickedName = '';
 
+  protected readonly maxNameLength = MAX_NAME_LENGTH;
   protected readonly dropdownId = `bucket-item-search-listbox-${nextDropdownId++}`;
   protected readonly categoryOptions = CATEGORY_OPTIONS;
   protected readonly priorityOptions = PRIORITY_OPTIONS;
@@ -483,6 +546,7 @@ export class BucketListFormModalComponent implements OnInit {
   private readonly lngValue = signal<number | null>(null);
   protected readonly categoryValue = signal<ActivityCategory | null>(null);
   protected readonly priorityValue = signal<BucketPriority>('normal');
+  protected readonly nameLength = signal(0);
   protected readonly notesLength = signal(0);
 
   protected readonly showDropdown = computed(
@@ -509,7 +573,7 @@ export class BucketListFormModalComponent implements OnInit {
   });
 
   readonly locationForm = this.fb.group({
-    name: ['', [nonEmptyTrimmedValidator, Validators.maxLength(100)]],
+    name: ['', [nonEmptyTrimmedValidator, Validators.maxLength(MAX_NAME_LENGTH)]],
     lat: [
       null as number | null,
       [Validators.required, Validators.min(-90), Validators.max(90)],
@@ -543,6 +607,7 @@ export class BucketListFormModalComponent implements OnInit {
       );
       this.categoryValue.set(val.category ?? null);
       this.priorityValue.set(val.priority ?? 'normal');
+      this.nameLength.set((val.name ?? '').length);
       this.notesLength.set((val.notes ?? '').length);
 
       const currentName = (val.name ?? '').trim();
@@ -561,6 +626,9 @@ export class BucketListFormModalComponent implements OnInit {
         switchMap(q =>
           q === null ? of(null) : timer(300).pipe(map(() => q)),
         ),
+        tap(() => {
+          this.hasPendingDebounce = false;
+        }),
         distinctUntilChanged(),
         tap(q => {
           const valid = q !== null && q.length >= 2;
@@ -616,6 +684,7 @@ export class BucketListFormModalComponent implements OnInit {
       this.cancelPendingSearch();
       return;
     }
+    this.hasPendingDebounce = true;
     this.search$.next(value);
   }
 
@@ -628,6 +697,37 @@ export class BucketListFormModalComponent implements OnInit {
     }
   }
 
+  protected onSearchEscape(event: Event): void {
+    if (this.showDropdown() || this.isSearching() || this.hasPendingDebounce) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelPendingSearch();
+    }
+  }
+
+  protected onSearchFocusOut(event: FocusEvent): void {
+    const container = this.searchContainer()?.nativeElement;
+    const related = event.relatedTarget;
+    if (
+      container &&
+      related instanceof Node &&
+      !container.contains(related)
+    ) {
+      this.cancelPendingSearch();
+    }
+  }
+
+  protected onDocumentClick(event: Event): void {
+    if (!this.showDropdown() && !this.isSearching() && !this.hasPendingDebounce) {
+      return;
+    }
+    const container = this.searchContainer()?.nativeElement;
+    const target = event.target;
+    if (container && target instanceof Node && !container.contains(target)) {
+      this.cancelPendingSearch();
+    }
+  }
+
   protected clearSearch(): void {
     this.searchQuery.set('');
     this.searchResults.set([]);
@@ -636,7 +736,8 @@ export class BucketListFormModalComponent implements OnInit {
   }
 
   protected selectPlace(result: GeocodingResult): void {
-    this.lastPickedName = result.displayName.trim();
+    const safeName = capPlaceName(result);
+    this.lastPickedName = safeName;
     this.selectedCountryCode.set(result.countryCode);
     this.selectedCountryName.set(result.country);
 
@@ -647,12 +748,12 @@ export class BucketListFormModalComponent implements OnInit {
         : this.locationForm.controls.category.value;
 
     this.locationForm.patchValue({
-      name: result.displayName,
+      name: safeName,
       lat: result.lat,
       lng: result.lng,
       category: nextCategory,
     });
-    this.searchQuery.set(result.displayName);
+    this.searchQuery.set(safeName);
     this.searchResults.set([]);
     this.hasSearched.set(false);
     this.cancelPendingSearch();
@@ -667,6 +768,10 @@ export class BucketListFormModalComponent implements OnInit {
 
   protected setPriority(priority: BucketPriority): void {
     this.locationForm.controls.priority.setValue(priority);
+  }
+
+  protected showNameMaxLengthError(): boolean {
+    return this.locationForm.controls.name.hasError('maxlength');
   }
 
   protected showUrlError(): boolean {
@@ -736,6 +841,7 @@ export class BucketListFormModalComponent implements OnInit {
   }
 
   private cancelPendingSearch(): void {
+    this.hasPendingDebounce = false;
     this.isSearching.set(false);
     this.isDropdownOpen.set(false);
     this.cancelSearch$.next();

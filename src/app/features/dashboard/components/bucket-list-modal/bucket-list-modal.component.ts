@@ -80,7 +80,7 @@ const DEFAULT_LIST_COLOR = '#f59e0b';
                 type="button"
                 data-color-swatch
                 (click)="setColor(swatch.hex)"
-                class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 text-white transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40 sm:h-8 sm:w-8"
+                class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 text-white transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#d95d39]/40"
                 [style.backgroundColor]="swatch.hex"
                 [class]="
                   isSwatchSelected(swatch.hex)
@@ -106,7 +106,7 @@ const DEFAULT_LIST_COLOR = '#f59e0b';
               </button>
             }
             <label
-              class="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3 text-xs font-medium text-slate-600 transition-colors hover:border-slate-900/30 sm:min-h-8 sm:px-2.5 sm:text-[11px]"
+              class="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3 text-xs font-medium text-slate-600 transition-colors hover:border-slate-900/30"
               [title]="i18n.t('tripModal.customColorTitle')"
             >
               <input
@@ -143,14 +143,14 @@ const DEFAULT_LIST_COLOR = '#f59e0b';
               <button
                 type="button"
                 (click)="confirmDelete.set(false)"
-                class="min-h-10 cursor-pointer rounded-lg px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900 sm:min-h-9"
+                class="min-h-10 cursor-pointer rounded-lg px-3 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
               >
                 {{ i18n.t('common.no') }}
               </button>
               <button
                 type="button"
                 (click)="onDelete()"
-                class="min-h-10 cursor-pointer rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-red-700 sm:min-h-9"
+                class="min-h-10 cursor-pointer rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-red-700"
               >
                 {{ i18n.t('common.yes') }}
               </button>

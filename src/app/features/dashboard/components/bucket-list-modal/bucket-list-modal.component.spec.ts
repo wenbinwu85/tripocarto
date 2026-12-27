@@ -186,4 +186,40 @@ describe('BucketListModalComponent', () => {
     expect(fixture.componentInstance.listForm.controls.name.invalid).toBe(true);
     expect(submitBtn.disabled).toBe(true);
   });
+
+  it('keeps color swatches, custom color label, and delete confirmation buttons at >= 40px targets without sm: shrinking', () => {
+    const existing = tripService.addBucketList('Touch Target List', '#2563eb')!;
+    const fixture = TestBed.createComponent(BucketListModalComponent);
+    fixture.componentRef.setInput('list', existing);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const swatches = Array.from(
+      el.querySelectorAll('button[data-color-swatch]'),
+    ) as HTMLButtonElement[];
+    for (const swatch of swatches) {
+      expect(swatch.className).toContain('h-10');
+      expect(swatch.className).toContain('w-10');
+      expect(swatch.className).not.toContain('sm:h-8');
+      expect(swatch.className).not.toContain('sm:w-8');
+    }
+
+    const customColorLabel = el.querySelector('input#color')?.parentElement;
+    expect(customColorLabel?.className).toContain('min-h-10');
+    expect(customColorLabel?.className).not.toContain('sm:min-h-8');
+
+    const findButton = (label: string) =>
+      Array.from(el.querySelectorAll('button')).find(
+        b => b.textContent?.trim() === label,
+      );
+    findButton(i18n.t('common.delete'))?.click();
+    fixture.detectChanges();
+
+    const noBtn = findButton(i18n.t('common.no'));
+    const yesBtn = findButton(i18n.t('common.yes'));
+    expect(noBtn?.className).toContain('min-h-10');
+    expect(noBtn?.className).not.toContain('sm:min-h-9');
+    expect(yesBtn?.className).toContain('min-h-10');
+    expect(yesBtn?.className).not.toContain('sm:min-h-9');
+  });
 });

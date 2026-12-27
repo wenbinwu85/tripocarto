@@ -397,4 +397,161 @@ describe('BucketListFormModalComponent', () => {
       }),
     );
   });
+
+  it('dismisses the search dropdown on Escape, focusout, and outside click without emitting closeModal', () => {
+    const closeSpy = vi.fn<() => void>();
+    fixture.componentInstance.closeModal.subscribe(closeSpy);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector(
+      '#bucketPlaceSearch',
+    ) as HTMLInputElement;
+    const nameInput = el.querySelector('#bucketLocName') as HTMLInputElement;
+
+    // Open dropdown
+    typeSearch('Kyoto');
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).not.toBeNull();
+
+    // First Escape closes only the dropdown, NOT the modal
+    const escWhileOpen = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    searchInput.dispatchEvent(escWhileOpen);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).toBeNull();
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Pressing Escape again when dropdown is closed closes the modal
+    searchInput.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    fixture.detectChanges();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    closeSpy.mockClear();
+
+    // Escape during pending debounce cancels timer without closing modal
+    typeSearch('Tokyo');
+    searchInput.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    vi.advanceTimersByTime(350);
+    fixture.detectChanges();
+    expect(searchAllSpy).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[role="listbox"]')).toBeNull();
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Reopen dropdown via focus after a search, then dismiss via outside click
+    typeSearch('Tsukiji');
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).not.toBeNull();
+
+    const notesInput = el.querySelector('#bucketNotes') as HTMLTextAreaElement;
+    notesInput.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).toBeNull();
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Reopen via focus, then dismiss via focusout to another field
+    searchInput.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).not.toBeNull();
+
+    searchInput.dispatchEvent(
+      new FocusEvent('focusout', {bubbles: true, relatedTarget: nameInput}),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[role="listbox"]')).toBeNull();
+    expect(closeSpy).not.toHaveBeenCalled();
+
+    // Option clicks are preserved with mousedown preventDefault
+    searchInput.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    const firstOption = el.querySelector(
+      '[role="option"]',
+    ) as HTMLButtonElement;
+    const mousedown = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+    });
+    firstOption.dispatchEvent(mousedown);
+    expect(mousedown.defaultPrevented).toBe(true);
+    firstOption.click();
+    fixture.detectChanges();
+    expect(nameInput.value).toBe('Tsukiji Outer Market, Tokyo, Japan');
+  });
+
+  it('caps >100-char search displayName on selection so submit stays enabled, and flags manual overflow', () => {
+    const longVenue: GeocodingResult = {
+      name: 'Historic Botanical Conservatory Pavilion',
+      displayName:
+        'Historic Botanical Conservatory Pavilion, Extraordinarily Long District Name, Very Long Metropolitan Region, Wonderfully Named Country',
+      lat: 35.68,
+      lng: 139.71,
+      country: 'Japan',
+      countryCode: 'JP',
+      kind: 'venue',
+      suggestedCategory: 'sight',
+    };
+    expect(longVenue.displayName.length).toBeGreaterThan(100);
+    searchAllSpy.mockReturnValueOnce(of([longVenue]));
+
+    typeSearch('Historic');
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+
+    const option = fixture.nativeElement.querySelector(
+      '[role="option"]',
+    ) as HTMLButtonElement;
+    option.click();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const nameControl = fixture.componentInstance.locationForm.controls.name;
+    const submitBtn = el.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement;
+
+    expect(nameControl.value).toBe(
+      'Historic Botanical Conservatory Pavilion, Japan',
+    );
+    expect((nameControl.value ?? '').length).toBeLessThanOrEqual(100);
+    expect(nameControl.valid).toBe(true);
+    expect(submitBtn.disabled).toBe(false);
+
+    // Programmatic overflow shows inline maxlength indicator & disables submit
+    nameControl.setValue('A'.repeat(105));
+    fixture.detectChanges();
+    const nameInput = el.querySelector('#bucketLocName') as HTMLInputElement;
+    const counter = el.querySelector('#bucketLocName-count') as HTMLElement;
+    expect(nameControl.hasError('maxlength')).toBe(true);
+    expect(nameInput.getAttribute('aria-invalid')).toBe('true');
+    expect(counter.textContent).toContain('105/100');
+    expect(counter.className).toContain('text-red-600');
+    expect(submitBtn.disabled).toBe(true);
+  });
+
+  it('keeps category pills and advanced coordinates summary at min-h-10 without shrinking at sm:', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const summary = el.querySelector('details summary') as HTMLElement;
+    expect(summary.className).toContain('min-h-10');
+    expect(summary.className).not.toContain('sm:min-h-8');
+
+    const sightBtn = findButtonByText(i18n.t('activityCat.sight'));
+    expect(sightBtn?.className).toContain('min-h-10');
+    expect(sightBtn?.className).not.toContain('sm:min-h-8');
+  });
 });
+
