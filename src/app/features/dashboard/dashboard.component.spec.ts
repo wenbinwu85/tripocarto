@@ -749,6 +749,38 @@ describe('DashboardComponent (Atlas Bucket Studio)', () => {
     expect(component.dashboardDraftPin()).toBeNull();
   });
 
+  it('sets escapeDisabled=true on rendered draft card when bucket list modal is open and preserves draft on Escape', () => {
+    vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(of(null));
+
+    component.activeSection.set('bucket');
+    fixture.detectChanges();
+    getStubMap().mapClick.emit({lat: 35.6762, lng: 139.6503});
+    fixture.detectChanges();
+
+    expect(getDraftCardCmp()).not.toBeNull();
+    expect(getDraftCardCmp()!.escapeDisabled()).toBe(false);
+
+    // Open BucketListModalComponent via the template-bound createList event (openBucketListModal)
+    getBucketListsCmp().createList.emit();
+    fixture.detectChanges();
+
+    expect(component.showBucketListModal()).toBe(true);
+    expect(getDraftCardCmp()!.escapeDisabled()).toBe(true);
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(component.dashboardDraftPin()).not.toBeNull();
+    expect(component.showBucketListModal()).toBe(false);
+    expect(getDraftCardCmp()!.escapeDisabled()).toBe(false);
+  });
+
   it('collapses mobile rail sheet at 390px while dashboardDraftPin is open and keeps draft card visible', () => {
     setViewport(390, 844);
     vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(of(null));

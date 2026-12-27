@@ -646,4 +646,58 @@ describe('DashboardBucketListsComponent', () => {
       name: 'Grand Escape',
     });
   });
+
+  it('applies dark-mode hover contrast classes to terracotta and destructive Bucket Studio controls', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    const pinBtn = findButton('Pin on map');
+    expect(pinBtn?.className).toContain('hover:text-[#b84323]');
+    expect(pinBtn?.className).toContain('dark:hover:text-[#f28564]');
+
+    const addItemBtn = el.querySelector(
+      'button[aria-label="Add location to bucket list"]',
+    );
+    expect(addItemBtn?.className).toContain('hover:text-[#d95d39]');
+    expect(addItemBtn?.className).toContain('dark:hover:text-[#f28564]');
+
+    const row1 = el.querySelector('#bucket-item-b-1') as HTMLElement;
+    const focusBtn = Array.from(row1.querySelectorAll('button')).find(btn =>
+      btn.textContent?.includes('Machu Picchu, Peru'),
+    );
+    expect(focusBtn?.className).toContain('hover:text-[#b84323]');
+    expect(focusBtn?.className).toContain('dark:hover:text-[#f28564]');
+
+    const planBtn = row1.querySelector(
+      'button[aria-label="Plan trip from Machu Picchu, Peru"]',
+    ) as HTMLButtonElement;
+    expect(planBtn.className).toContain('hover:text-[#d95d39]');
+    expect(planBtn.className).toContain('dark:hover:text-[#f28564]');
+
+    const removeBtn = row1.querySelector(
+      'button[aria-label="Remove Machu Picchu, Peru"]',
+    );
+    expect(removeBtn?.className).toContain('hover:text-red-600');
+    expect(removeBtn?.className).toContain('dark:hover:text-red-400');
+
+    const extLink = row1.querySelector(
+      'a[href="https://example.com/machu-picchu"]',
+    );
+    expect(extLink?.className).toContain('hover:text-[#d95d39]');
+    expect(extLink?.className).toContain('dark:hover:text-[#f28564]');
+
+    planBtn.click();
+    fixture.detectChanges();
+
+    const addStopBtn = row1.querySelector(
+      'button[data-testid="promote-stop-trip-planned"]',
+    );
+    expect(addStopBtn?.className).toContain('hover:text-[#b84323]');
+    expect(addStopBtn?.className).toContain('dark:hover:text-[#f28564]');
+
+    const addIdeaBtn = row1.querySelector(
+      'button[data-testid="promote-idea-trip-planned"]',
+    );
+    expect(addIdeaBtn?.className).toContain('hover:text-[#b84323]');
+    expect(addIdeaBtn?.className).toContain('dark:hover:text-[#f28564]');
+  });
 });

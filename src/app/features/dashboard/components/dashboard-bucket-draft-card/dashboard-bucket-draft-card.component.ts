@@ -334,6 +334,7 @@ export class DashboardBucketDraftCardComponent {
   readonly draftPin = input.required<BucketDraftPinState>();
   readonly bucketLists = input.required<BucketList[]>();
   readonly defaultListId = input<string | null>(null);
+  readonly escapeDisabled = input<boolean>(false);
 
   readonly saveToList = output<BucketDraftPinPayload>();
   readonly createTrip = output<BucketDraftPinPayload>();
@@ -458,7 +459,13 @@ export class DashboardBucketDraftCardComponent {
   }
 
   protected onEscape(event: Event): void {
-    if (event.defaultPrevented) return;
+    if (
+      this.escapeDisabled() ||
+      event.defaultPrevented ||
+      (event instanceof KeyboardEvent && event.isComposing)
+    ) {
+      return;
+    }
     event.preventDefault();
     this.dismiss.emit();
   }

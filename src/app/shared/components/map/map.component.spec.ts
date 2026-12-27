@@ -1100,6 +1100,7 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     expect(html).toContain('js-bucket-promote');
     expect(html).toContain('Plan trip');
     expect(html).toContain('Wikipedia');
+    expect(html).toContain('dark:hover:text-[#f28564]');
     expect(html).not.toContain('js-bucket-add-stop');
     expect(html).not.toContain('js-bucket-add-idea');
 
@@ -1129,6 +1130,7 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     expect(html).toContain('js-bucket-add-idea');
     expect(html).toContain('Ideas');
     expect(html).toContain('Wikipedia');
+    expect(html).toContain('dark:hover:text-[#f28564]');
     expect(html).not.toContain('js-bucket-toggle-visited');
     expect(html).not.toContain('js-bucket-view-in-list');
     expect(html).not.toContain('js-bucket-promote');

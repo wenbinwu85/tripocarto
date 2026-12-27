@@ -212,7 +212,10 @@ describe('BucketListModalComponent', () => {
       Array.from(el.querySelectorAll('button')).find(
         b => b.textContent?.trim() === label,
       );
-    findButton(i18n.t('common.delete'))?.click();
+    const deleteBtn = findButton(i18n.t('common.delete'));
+    expect(deleteBtn?.className).toContain('hover:text-red-700');
+    expect(deleteBtn?.className).toContain('dark:hover:text-red-400');
+    deleteBtn?.click();
     fixture.detectChanges();
 
     const noBtn = findButton(i18n.t('common.no'));

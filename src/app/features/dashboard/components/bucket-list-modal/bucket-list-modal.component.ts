@@ -131,7 +131,7 @@ const DEFAULT_LIST_COLOR = '#f59e0b';
             <button
               type="button"
               (click)="confirmDelete.set(true)"
-              class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 sm:min-h-10 sm:py-2"
+              class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 dark:hover:text-red-400 sm:min-h-10 sm:py-2"
             >
               {{ i18n.t('common.delete') }}
             </button>

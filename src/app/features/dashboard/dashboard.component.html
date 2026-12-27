@@ -313,6 +313,7 @@
           [draftPin]="draft"
           [bucketLists]="tripService.bucketLists()"
           [defaultListId]="draftCardDefaultListId()"
+          [escapeDisabled]="hasOpenModal()"
           (saveToList)="onDraftPinSaveToList($event)"
           (createTrip)="onDraftPinCreateTrip($event)"
           (dismiss)="dismissDraftPin()"

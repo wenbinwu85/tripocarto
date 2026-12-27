@@ -333,7 +333,7 @@ export function buildBucketPopupHtml(
           <span>${addStopLabel}</span>
         </button>
         ${addIdeaBtn}
-        <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-[#d95d39]">
+        <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-8 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-[#d95d39] dark:hover:text-[#f28564]">
           <span class="material-icons" style="font-size: 13px;">travel_explore</span>
           <span>${wikiLabel}</span>
         </a>
@@ -384,7 +384,7 @@ export function buildBucketPopupHtml(
             <span class="material-icons shrink-0" style="font-size: 13px;">flight_takeoff</span>
             <span class="truncate">${planTripLabel}</span>
           </button>
-          <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:text-[#d95d39]">
+          <a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" class="tripocarto-popup-btn inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:text-[#d95d39] dark:hover:text-[#f28564]">
             <span class="material-icons" style="font-size: 14px;">travel_explore</span>
             <span>${wikiLabel}</span>
           </a>

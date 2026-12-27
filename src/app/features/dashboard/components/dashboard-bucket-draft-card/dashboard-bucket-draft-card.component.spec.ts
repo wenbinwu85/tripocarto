@@ -430,6 +430,51 @@ describe('DashboardBucketDraftCardComponent', () => {
     expect(escEvent.defaultPrevented).toBe(true);
   });
 
+  it('ignores Escape without calling preventDefault when escapeDisabled is true or IME isComposing is true', () => {
+    renderCard({
+      draftPin: {
+        lat: 35.6762,
+        lng: 139.6503,
+        name: 'Tokyo',
+      },
+    });
+
+    let dismissCount = 0;
+    fixture.componentInstance.dismiss.subscribe(() => dismissCount++);
+
+    // escapeDisabled: true
+    fixture.componentRef.setInput('escapeDisabled', true);
+    fixture.detectChanges();
+    const modalEscEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(modalEscEvent);
+    expect(dismissCount).toBe(0);
+    expect(modalEscEvent.defaultPrevented).toBe(false);
+
+    // isComposing: true (even when escapeDisabled is false)
+    fixture.componentRef.setInput('escapeDisabled', false);
+    fixture.detectChanges();
+    const composingEscEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+      isComposing: true,
+    });
+    document.dispatchEvent(composingEscEvent);
+    expect(dismissCount).toBe(0);
+    expect(composingEscEvent.defaultPrevented).toBe(false);
+
+    // Neither flag set -> Escape emits dismiss and prevents default
+    const activeEscEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(activeEscEvent);
+    expect(dismissCount).toBe(1);
+    expect(activeEscEvent.defaultPrevented).toBe(true);
+  });
+
   it('renders read-only monospace coordinate pill with country badge and zero raw lat/lng inputs', () => {
     renderCard({
       draftPin: {

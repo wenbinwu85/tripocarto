@@ -754,7 +754,7 @@ export class DashboardComponent {
     }
   }
 
-  private hasOpenModal(): boolean {
+  protected hasOpenModal(): boolean {
     return (
       this.showAddModal() ||
       this.showAddBucketListModal() ||
