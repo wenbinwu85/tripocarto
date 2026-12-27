@@ -275,7 +275,12 @@ export class MapComponent implements OnInit, OnDestroy {
         this.lastFitPadding.bottomRight[0] !== padding.bottomRight[0] ||
         this.lastFitPadding.bottomRight[1] !== padding.bottomRight[1];
 
-      if (dataChanged || showPinsChanged || inDetailChanged) {
+      if (
+        dataChanged ||
+        showPinsChanged ||
+        inDetailChanged ||
+        (focusIdChanged && (showPins || inDetail))
+      ) {
         this.renderMarkers(currentTrips, currentBucketLists);
         this.lastTripsRef = currentTrips;
         this.lastBucketListsRef = currentBucketLists;

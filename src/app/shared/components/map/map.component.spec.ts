@@ -467,6 +467,92 @@ describe('MapComponent stop focus behavior', () => {
     fixture.detectChanges();
     expect(draftMarker?.removed).toBe(true);
   });
+
+  it('rebuilds hotel, activity, and idea markers when focusedTripId changes with same trips reference', () => {
+    const trip1 = createSampleTrip({id: 'trip-1', name: 'Trip One'});
+    const trip2 = createSampleTrip({
+      id: 'trip-2',
+      name: 'Trip Two',
+      stops: [
+        {
+          id: 't2-stop-1',
+          name: 'Kyoto',
+          lat: 35.0116,
+          lng: 135.7681,
+          stay: {
+            name: 'Kyoto Ryokan',
+            lat: 35.014,
+            lng: 135.774,
+          },
+          days: [
+            {
+              id: 't2-day-1',
+              activities: [
+                {
+                  id: 't2-act-1',
+                  title: 'Fushimi Inari',
+                  category: 'sight',
+                  place: {
+                    name: 'Fushimi Inari Taisha',
+                    lat: 34.9671,
+                    lng: 135.7727,
+                  },
+                },
+              ],
+            },
+          ],
+          ideas: [
+            {
+              id: 't2-idea-1',
+              title: 'Nishiki Market',
+              category: 'food',
+              place: {
+                name: 'Nishiki Market',
+                lat: 35.005,
+                lng: 135.7649,
+              },
+            },
+          ],
+        },
+      ],
+      legs: [],
+    });
+
+    const sharedTrips = [trip1, trip2];
+    fixture.componentRef.setInput('inTripDetailMode', true);
+    fixture.componentRef.setInput('showActivityPins', true);
+    fixture.componentRef.setInput('trips', sharedTrips);
+    fixture.componentRef.setInput('focusedTripId', 'trip-1');
+    fixture.detectChanges();
+
+    const activeHotelTitles = () =>
+      createdMarkers
+        .filter(
+          m => !m.removed && m.element?.classList.contains('tripocarto-hotel-wrapper'),
+        )
+        .map(m => m.element?.title);
+    const activeActivityTitles = () =>
+      createdMarkers
+        .filter(
+          m =>
+            !m.removed &&
+            m.element?.classList.contains('tripocarto-activity-wrapper'),
+        )
+        .map(m => m.element?.title);
+
+    expect(activeHotelTitles()).toEqual(['Hotel LeVeque (Hotel)']);
+    expect(activeActivityTitles()).toEqual([
+      'Short North Stroll',
+      'Franklin Park Conservatory',
+    ]);
+
+    // Switch focusedTripId while keeping the exact same trips array reference
+    fixture.componentRef.setInput('focusedTripId', 'trip-2');
+    fixture.detectChanges();
+
+    expect(activeHotelTitles()).toEqual(['Kyoto Ryokan (Hotel)']);
+    expect(activeActivityTitles()).toEqual(['Fushimi Inari', 'Nishiki Market']);
+  });
 });
 
 describe('map-popups and buildLocationsSignature (v3)', () => {
@@ -508,6 +594,7 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     expect(html).not.toContain('js-view-trip-link');
     expect(html).toContain('js-focus-stop-in-rail');
     expect(html).toContain('js-add-stop-activity');
+    expect(html).toContain('dark:text-indigo-400');
     expect(html).toContain('Hotel &lt;IMG src=x onerror=alert(1)&gt;');
     expect(html).toContain('1 night');
     expect(html).toContain('1 activity');
@@ -543,6 +630,10 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     };
 
     const html = buildActivityPopupHtml(pin, i18n);
+    expect(html).toContain('tripocarto-popup-cat--sight');
+    expect(html).toContain('tripocarto-popup-cat-badge');
+    expect(html).toContain('tripocarto-popup-cat-icon');
+    expect(html).not.toContain('color: #d95d39');
     expect(html).toContain('Day 1');
     expect(html).toContain('Sight');
     expect(html).toContain('10:00');
@@ -576,6 +667,10 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     };
 
     const html = buildActivityPopupHtml(pin, i18n);
+    expect(html).toContain('tripocarto-popup-cat--food');
+    expect(html).toContain('tripocarto-popup-idea-badge');
+    expect(html).toContain('tripocarto-popup-cat-badge');
+    expect(html).not.toContain('border-color: #d97706');
     expect(html).toContain('Idea');
     expect(html).toContain('Food');
     expect(html).not.toContain('Day 1');

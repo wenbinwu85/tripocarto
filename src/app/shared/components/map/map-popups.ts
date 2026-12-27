@@ -25,15 +25,6 @@ const ACTIVITY_CATEGORY_KEYS: Record<ActivityCategory, TranslationKey> = {
   note: 'activityCat.note',
 };
 
-const ACTIVITY_CATEGORY_COLORS: Record<ActivityCategory, string> = {
-  sight: '#d95d39',
-  food: '#d97706',
-  lodging: '#4f46e5',
-  transit: '#0284c7',
-  activity: '#0d9488',
-  note: '#64748b',
-};
-
 function formatStopStaySummary(
   stopSchedule: DerivedStopSchedule,
   i18n: I18nService,
@@ -126,7 +117,7 @@ export function buildTripPopupHtml(
         ${
           safeHotelName
             ? `<p class="text-[11px] font-medium text-slate-700 mb-1 flex items-center gap-1 truncate" title="${safeHotelName}">
-                 <span class="material-icons text-[#4f46e5]" style="font-size: 13px;">hotel</span>
+                 <span class="material-icons text-[#4f46e5] dark:text-indigo-400" style="font-size: 13px;">hotel</span>
                  <span class="truncate">${safeHotelName}</span>
                </p>`
             : ''
@@ -272,12 +263,12 @@ export function buildActivityPopupHtml(
   i18n: I18nService,
 ): string {
   const safePinColor = sanitizeHexColor(pin.color, '#d95d39');
-  const catColor = ACTIVITY_CATEGORY_COLORS[pin.category] ?? '#64748b';
+  const catClass = `tripocarto-popup-cat--${pin.category}`;
   const catLabel = escapeHtml(i18n.t(ACTIVITY_CATEGORY_KEYS[pin.category]));
 
   const primaryBadge =
     pin.containerKind === 'ideas'
-      ? `<span class="rounded-full border border-dashed px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-700" style="border-color: ${catColor}">${escapeHtml(i18n.t('map.ideaBadge'))}</span>`
+      ? `<span class="tripocarto-popup-idea-badge rounded-full border border-dashed px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-700">${escapeHtml(i18n.t('map.ideaBadge'))}</span>`
       : `<span class="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white" style="background-color: ${safePinColor}">${escapeHtml(i18n.t('map.activityDayBadge', {day: pin.dayNumber ?? 1}))}</span>`;
 
   const dayDateLabel =
@@ -285,7 +276,7 @@ export function buildActivityPopupHtml(
       ? `<span class="font-mono text-[9.5px] text-slate-500">${escapeHtml(i18n.formatMonthDay(pin.dayDate))}</span>`
       : '';
 
-  const categoryBadge = `<span class="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide" style="background-color: ${catColor}1f; color: ${catColor}">${catLabel}</span>`;
+  const categoryBadge = `<span class="tripocarto-popup-cat-badge rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide">${catLabel}</span>`;
 
   const timePill = pin.activity.time
     ? `<span class="rounded bg-slate-900/8 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700">${escapeHtml(pin.activity.time)}</span>`
@@ -298,7 +289,7 @@ export function buildActivityPopupHtml(
 
   const safeTitle = escapeHtml(pin.activity.title);
   const safePlace = pin.activity.place.name
-    ? `<p class="text-[11px] font-medium text-slate-700 mt-1 flex items-center gap-1"><span class="material-icons" style="font-size: 12px; color: ${catColor};">place</span><span>${escapeHtml(pin.activity.place.name)}</span></p>`
+    ? `<p class="text-[11px] font-medium text-slate-700 mt-1 flex items-center gap-1"><span class="material-icons tripocarto-popup-cat-icon" style="font-size: 12px;">place</span><span>${escapeHtml(pin.activity.place.name)}</span></p>`
     : '';
   const safeNotes = pin.activity.notes
     ? `<p class="text-[11px] text-slate-500 mt-1 leading-relaxed">${escapeHtml(pin.activity.notes)}</p>`
@@ -309,7 +300,7 @@ export function buildActivityPopupHtml(
   const viewInItineraryLabel = escapeHtml(i18n.t('map.viewInItinerary'));
 
   return `
-    <div class="p-3 min-w-[205px] max-w-[260px]">
+    <div class="${catClass} p-3 min-w-[205px] max-w-[260px]">
       <div class="flex flex-wrap items-center gap-1.5 mb-1.5 pr-5">
         ${primaryBadge}
         ${categoryBadge}

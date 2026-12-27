@@ -607,6 +607,73 @@ html.dark .maplibregl-ctrl-attrib-button {
   box-shadow: 0 2px 5px rgba(2, 6, 23, 0.55);
 }
 
+.tripocarto-popup-cat--sight {
+  --activity-cat-color: #d95d39;
+}
+
+.tripocarto-popup-cat--food {
+  --activity-cat-color: #d97706;
+}
+
+.tripocarto-popup-cat--lodging {
+  --activity-cat-color: #4f46e5;
+}
+
+.tripocarto-popup-cat--transit {
+  --activity-cat-color: #0284c7;
+}
+
+.tripocarto-popup-cat--activity {
+  --activity-cat-color: #0d9488;
+}
+
+.tripocarto-popup-cat--note {
+  --activity-cat-color: #64748b;
+}
+
+.tripocarto-popup-idea-badge {
+  border-color: var(--activity-cat-color, #64748b);
+}
+
+.tripocarto-popup-cat-badge {
+  background-color: rgba(15, 23, 42, 0.06);
+  background-color: color-mix(in srgb, var(--activity-cat-color, #64748b) 13%, transparent);
+  color: var(--activity-cat-color, #64748b);
+}
+
+.tripocarto-popup-cat-icon {
+  color: var(--activity-cat-color, #64748b);
+}
+
+html.dark .tripocarto-popup-cat--sight {
+  --activity-cat-color: #f28564;
+}
+
+html.dark .tripocarto-popup-cat--food {
+  --activity-cat-color: #fbbf24;
+}
+
+html.dark .tripocarto-popup-cat--lodging {
+  --activity-cat-color: #818cf8;
+}
+
+html.dark .tripocarto-popup-cat--transit {
+  --activity-cat-color: #38bdf8;
+}
+
+html.dark .tripocarto-popup-cat--activity {
+  --activity-cat-color: #2dd4bf;
+}
+
+html.dark .tripocarto-popup-cat--note {
+  --activity-cat-color: #94a3b8;
+}
+
+html.dark .tripocarto-popup-cat-badge {
+  background-color: rgba(148, 163, 184, 0.16);
+  background-color: color-mix(in srgb, var(--activity-cat-color, #94a3b8) 18%, transparent);
+}
+
 .tripocarto-map--dark .tripocarto-activity-pin--active {
   background-color: #f8fafc;
   color: #0f172a;
