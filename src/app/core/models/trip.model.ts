@@ -54,6 +54,14 @@ export interface Trip {
   documents?: TripDocument[];
 }
 
+export type ActivityCategory =
+  | 'sight'
+  | 'food'
+  | 'lodging'
+  | 'transit'
+  | 'activity'
+  | 'note';
+
 export interface ItineraryActivity {
   id: string;
   time?: string;
