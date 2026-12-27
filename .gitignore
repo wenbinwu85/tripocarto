@@ -55,3 +55,6 @@ Thumbs.db
 
 # Personal trip export backups
 *.tripocarto.json
+
+# Git worktrees
+.worktrees/
