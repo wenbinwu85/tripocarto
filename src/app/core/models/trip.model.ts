@@ -174,6 +174,8 @@ export interface TripDocument {
   sizeBytes?: number;
 }
 
+export type BucketPriority = 'high' | 'normal' | 'someday';
+
 export interface BucketListItem {
   id: string;
   name: string;
@@ -181,12 +183,21 @@ export interface BucketListItem {
   lng: number;
   addedAt: Date;
   visited?: boolean;
+  visitedAt?: string; // YYYY-MM-DD, set when marked visited, cleared when unmarked
   notes?: string;
+  category?: ActivityCategory; // reuses 'sight' | 'food' | 'lodging' | 'transit' | 'activity' | 'note'
+  countryCode?: string; // ISO 3166-1 alpha-2 uppercase (e.g., 'PE', 'GR')
+  countryName?: string;
+  priority?: BucketPriority; // defaults to 'normal' when omitted
+  bestSeason?: string; // short free-text tag e.g. "Apr–Oct", "Autumn"
+  url?: string; // sanitized http(s) inspiration link
+  linkedTripId?: string; // optional reference to Trip.id created/linked via promotion
 }
 
 export interface BucketList {
   id: string;
   name: string;
   color: string;
+  description?: string;
   items: BucketListItem[];
 }

@@ -1199,4 +1199,402 @@ describe('TripService (v3)', () => {
     expect(imported.photos.map(p => p.id)).toEqual(['p-ok']);
     expect(imported.documents[0].url).toBeUndefined();
   });
+
+  it('computes wishlistCountryCodes strictly from unvisited items excluding visited/planned without modifying totalCountriesVisited', () => {
+    const service = TestBed.inject(TripService);
+    // Replace buckets with a controlled single-item list containing PE (unvisited), JP (planned), FR (past)
+    const customList = service.addBucketList('Controlled', '#d97706', 'Test list')!;
+    for (const existing of service.bucketLists()) {
+      if (existing.id !== customList.id) {
+        service.deleteBucketList(existing.id);
+      }
+    }
+    const peItem = service.addBucketListItem(customList.id, {
+      name: 'Machu Picchu, Peru',
+      lat: -13.1631,
+      lng: -72.545,
+      countryCode: 'pe',
+      countryName: 'Peru',
+      visited: false,
+    })!;
+    service.addBucketListItem(customList.id, {
+      name: 'Naoshima, Japan',
+      lat: 34.459,
+      lng: 133.995,
+      countryCode: 'JP',
+      countryName: 'Japan',
+      visited: false,
+    });
+    service.addBucketListItem(customList.id, {
+      name: 'Nice, France',
+      lat: 43.7102,
+      lng: 7.262,
+      countryCode: 'FR',
+      countryName: 'France',
+      visited: false,
+    });
+
+    expect(service.totalCountriesVisited()).toBe(3);
+    expect(service.wishlistCountryCodes()).toEqual(['PE']);
+
+    service.toggleBucketListItemVisited(customList.id, peItem.id);
+    expect(service.wishlistCountryCodes()).toEqual([]);
+    expect(service.visitedCountryCodes()).not.toContain('PE');
+    expect(service.totalCountriesVisited()).toBe(3);
+  });
+
+  it('toggleBucketListItemVisited sets visitedAt when marking visited and clears it when unmarking', () => {
+    const service = TestBed.inject(TripService);
+    const list = service.bucketLists()[0];
+    const itemId = list.items[0].id;
+
+    service.toggleBucketListItemVisited(list.id, itemId);
+    const visitedItem = service.bucketLists()[0].items.find(i => i.id === itemId)!;
+    expect(visitedItem.visited).toBe(true);
+    expect(visitedItem.visitedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    service.toggleBucketListItemVisited(list.id, itemId);
+    const unvisitedItem = service.bucketLists()[0].items.find(i => i.id === itemId)!;
+    expect(unvisitedItem.visited).toBe(false);
+    expect(unvisitedItem.visitedAt).toBeUndefined();
+  });
+
+  it('moveBucketListItem reorders within a list and moves items across two lists atomically', () => {
+    const service = TestBed.inject(TripService);
+    const [listA, listB] = service.bucketLists();
+    const initialAIds = listA.items.map(i => i.id);
+    const initialBIds = listB.items.map(i => i.id);
+
+    // Same-list reorder: move index 0 -> 1
+    service.moveBucketListItem(listA.id, listA.id, 0, 1);
+    const reorderedA = service.bucketLists().find(l => l.id === listA.id)!;
+    expect(reorderedA.items[0].id).toBe(initialAIds[1]);
+    expect(reorderedA.items[1].id).toBe(initialAIds[0]);
+
+    // Cross-list move: move first item of A to index 1 of B
+    const movedId = reorderedA.items[0].id;
+    service.moveBucketListItem(listA.id, listB.id, 0, 1);
+    const afterA = service.bucketLists().find(l => l.id === listA.id)!;
+    const afterB = service.bucketLists().find(l => l.id === listB.id)!;
+    expect(afterA.items.some(i => i.id === movedId)).toBe(false);
+    expect(afterA.items.length).toBe(initialAIds.length - 1);
+    expect(afterB.items.length).toBe(initialBIds.length + 1);
+    expect(afterB.items[1].id).toBe(movedId);
+  });
+
+  it('promoteBucketItemToTrip copies countryCode/countryName and sets linkedTripId; deleteTrip clears linkedTripId and Undo restores both', () => {
+    const service = TestBed.inject(TripService);
+    const list = service.bucketLists()[0];
+    const item = service.addBucketListItem(list.id, {
+      name: 'Cusco, Peru',
+      lat: -13.5319,
+      lng: -71.9675,
+      countryCode: 'pe',
+      countryName: 'Peru',
+      notes: 'Acclimatize first',
+    })!;
+
+    const created = service.promoteBucketItemToTrip(list.id, item.id)!;
+    expect(created.stops[0].countryCode).toBe('PE');
+    expect(created.stops[0].countryName).toBe('Peru');
+    expect(
+      service
+        .bucketLists()
+        .find(l => l.id === list.id)!
+        .items.find(i => i.id === item.id)!.linkedTripId,
+    ).toBe(created.id);
+
+    // Promote another item into an existing trip and verify countryCode/countryName copied
+    const existingItem = service.addBucketListItem(list.id, {
+      name: 'Arequipa, Peru',
+      lat: -16.409,
+      lng: -71.5375,
+      countryCode: 'pe',
+      countryName: 'Peru',
+    })!;
+    const updatedTrip = service.promoteBucketItemToTrip(
+      list.id,
+      existingItem.id,
+      created.id,
+    )!;
+    expect(updatedTrip.stops.at(-1)?.countryCode).toBe('PE');
+    expect(updatedTrip.stops.at(-1)?.countryName).toBe('Peru');
+    expect(
+      service
+        .bucketLists()
+        .find(l => l.id === list.id)!
+        .items.find(i => i.id === existingItem.id)!.linkedTripId,
+    ).toBe(created.id);
+
+    // Deleting trip clears linkedTripId on all linked items
+    service.deleteTrip(created.id);
+    expect(service.getTrip(created.id)).toBeUndefined();
+    const afterDeleteList = service.bucketLists().find(l => l.id === list.id)!;
+    expect(
+      afterDeleteList.items.find(i => i.id === item.id)!.linkedTripId,
+    ).toBeUndefined();
+    expect(
+      afterDeleteList.items.find(i => i.id === existingItem.id)!.linkedTripId,
+    ).toBeUndefined();
+
+    // Undo restores both the deleted trip and both linkedTripId references atomically
+    expect(service.undoLastAction()).toBe(true);
+    expect(service.getTrip(created.id)).toBeDefined();
+    const afterUndoList = service.bucketLists().find(l => l.id === list.id)!;
+    expect(afterUndoList.items.find(i => i.id === item.id)!.linkedTripId).toBe(
+      created.id,
+    );
+    expect(
+      afterUndoList.items.find(i => i.id === existingItem.id)!.linkedTripId,
+    ).toBe(created.id);
+  });
+
+  it('promoteBucketItemToStopIdea appends typed activity to stop.ideas and links item to trip under Undo', () => {
+    const service = TestBed.inject(TripService);
+    const list = service.bucketLists()[0];
+    const item = service.addBucketListItem(list.id, {
+      name: 'Tsukiji Outer Market',
+      lat: 35.6655,
+      lng: 139.7707,
+      category: 'food',
+      notes: 'Try tamagoyaki',
+      countryCode: 'JP',
+    })!;
+
+    const idea = service.promoteBucketItemToStopIdea(
+      list.id,
+      item.id,
+      '2',
+      's-tokyo',
+    )!;
+    expect(idea).toMatchObject({
+      title: 'Tsukiji Outer Market',
+      category: 'food',
+      notes: 'Try tamagoyaki',
+      place: {
+        name: 'Tsukiji Outer Market',
+        lat: 35.6655,
+        lng: 139.7707,
+      },
+    });
+    expect(
+      service.getTrip('2')!.stops[0].ideas.some(i => i.id === idea.id),
+    ).toBe(true);
+    expect(
+      service
+        .bucketLists()
+        .find(l => l.id === list.id)!
+        .items.find(i => i.id === item.id)!.linkedTripId,
+    ).toBe('2');
+    expect(service.toast()?.canUndo).toBe(true);
+
+    expect(service.undoLastAction()).toBe(true);
+    expect(
+      service.getTrip('2')!.stops[0].ideas.some(i => i.id === idea.id),
+    ).toBe(false);
+    expect(
+      service
+        .bucketLists()
+        .find(l => l.id === list.id)!
+        .items.find(i => i.id === item.id)!.linkedTripId,
+    ).toBeUndefined();
+  });
+
+  it('createTripFromBucketItems builds ordered multi-stop planned v3 trip, links all selected items, and formats default names for 1, 2, and 3+ items', () => {
+    const service = TestBed.inject(TripService);
+    const list = service.addBucketList('Multi-Stop Test', '#0d9488')!;
+    const i1 = service.addBucketListItem(list.id, {
+      name: 'Lisbon, Portugal',
+      lat: 38.7223,
+      lng: -9.1393,
+      countryCode: 'PT',
+      countryName: 'Portugal',
+      notes: 'Ride tram 28',
+    })!;
+    const i2 = service.addBucketListItem(list.id, {
+      name: 'Porto, Portugal',
+      lat: 41.1579,
+      lng: -8.6291,
+      countryCode: 'PT',
+      countryName: 'Portugal',
+      notes: 'Ribeira sunset',
+    })!;
+    const i3 = service.addBucketListItem(list.id, {
+      name: 'Seville, Spain',
+      lat: 37.3891,
+      lng: -5.9845,
+      countryCode: 'ES',
+      countryName: 'Spain',
+    })!;
+
+    // 1 item default name
+    const trip1 = service.createTripFromBucketItems([
+      {listId: list.id, itemId: i1.id},
+    ])!;
+    expect(trip1.name).toBe('Lisbon');
+    expect(trip1.stops.length).toBe(1);
+    expect(trip1.stops[0].days.length).toBe(2);
+
+    // 2 items default name
+    const trip2 = service.createTripFromBucketItems(
+      [
+        {listId: list.id, itemId: i1.id},
+        {listId: list.id, itemId: i2.id},
+      ],
+      {daysPerStop: 3},
+    )!;
+    expect(trip2.name).toBe('Lisbon & Porto');
+    expect(trip2.stops.map(s => s.days.length)).toEqual([3, 3]);
+
+    // 3+ items with duplicate entry deduplicated, clamped daysPerStop
+    const trip3 = service.createTripFromBucketItems(
+      [
+        {listId: list.id, itemId: i1.id},
+        {listId: list.id, itemId: i2.id},
+        {listId: list.id, itemId: i1.id},
+        {listId: list.id, itemId: i3.id},
+      ],
+      {daysPerStop: 20},
+    )!;
+    expect(trip3.name).toBe('Lisbon + 2 more');
+    expect(trip3.status).toBe('planned');
+    expect(trip3.legs).toEqual([]);
+    expect(trip3.stops.map(s => s.name)).toEqual([
+      'Lisbon, Portugal',
+      'Porto, Portugal',
+      'Seville, Spain',
+    ]);
+    expect(trip3.stops.map(s => s.countryCode)).toEqual(['PT', 'PT', 'ES']);
+    expect(trip3.stops.map(s => s.countryName)).toEqual([
+      'Portugal',
+      'Portugal',
+      'Spain',
+    ]);
+    expect(trip3.stops.map(s => s.days.length)).toEqual([14, 14, 14]);
+    expect(trip3.notes).toContain('Ride tram 28');
+    expect(trip3.notes).toContain('Ribeira sunset');
+
+    const updatedList = service.bucketLists().find(l => l.id === list.id)!;
+    expect(updatedList.items.every(i => i.linkedTripId === trip3.id)).toBe(true);
+
+    // Undo removes trip3 and restores previous linkedTripId (trip2.id for i1/i2, undefined for i3)
+    expect(service.undoLastAction()).toBe(true);
+    expect(service.getTrip(trip3.id)).toBeUndefined();
+    const revertedList = service.bucketLists().find(l => l.id === list.id)!;
+    expect(revertedList.items.find(i => i.id === i1.id)!.linkedTripId).toBe(
+      trip2.id,
+    );
+    expect(revertedList.items.find(i => i.id === i2.id)!.linkedTripId).toBe(
+      trip2.id,
+    );
+    expect(
+      revertedList.items.find(i => i.id === i3.id)!.linkedTripId,
+    ).toBeUndefined();
+  });
+
+  it('importData preserves linkedTripId referencing an existing local trip on merge mode and prunes dangling linkedTripId on replace mode', () => {
+    const service = TestBed.inject(TripService);
+    const localTrip = service.addTrip({
+      name: 'Local Existing Trip',
+      description: '',
+      status: 'planned',
+      color: '#2563eb',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+
+    const mergePayload = JSON.stringify({
+      version: 3,
+      trips: [],
+      bucketLists: [
+        {
+          id: 'merged-bl',
+          name: 'Merged List',
+          color: '#d97706',
+          items: [
+            {
+              id: 'm-local-link',
+              name: 'Points To Local',
+              lat: 10,
+              lng: 20,
+              addedAt: '2026-01-01T00:00:00.000Z',
+              linkedTripId: localTrip.id,
+            },
+            {
+              id: 'm-dangling',
+              name: 'Points Nowhere',
+              lat: 11,
+              lng: 21,
+              addedAt: '2026-01-01T00:00:00.000Z',
+              linkedTripId: 'nonexistent-trip',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(service.importData(mergePayload, 'merge').ok).toBe(true);
+    const mergedList = service.bucketLists().find(b => b.id === 'merged-bl')!;
+    expect(
+      mergedList.items.find(i => i.id === 'm-local-link')!.linkedTripId,
+    ).toBe(localTrip.id);
+    expect(
+      mergedList.items.find(i => i.id === 'm-dangling')!.linkedTripId,
+    ).toBeUndefined();
+
+    const replacePayload = JSON.stringify({
+      version: 3,
+      trips: [
+        {
+          id: 'incoming-only',
+          name: 'Incoming Only',
+          description: '',
+          status: 'planned',
+          color: '#0d9488',
+          stops: [],
+          legs: [],
+          notes: '',
+          links: [],
+          photos: [],
+        },
+      ],
+      bucketLists: [
+        {
+          id: 'replace-bl',
+          name: 'Replaced List',
+          color: '#d97706',
+          items: [
+            {
+              id: 'r-old-local',
+              name: 'Old Local Link',
+              lat: 10,
+              lng: 20,
+              addedAt: '2026-01-01T00:00:00.000Z',
+              linkedTripId: localTrip.id,
+            },
+            {
+              id: 'r-incoming-valid',
+              name: 'Valid Incoming Link',
+              lat: 11,
+              lng: 21,
+              addedAt: '2026-01-01T00:00:00.000Z',
+              linkedTripId: 'incoming-only',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(service.importData(replacePayload, 'replace').ok).toBe(true);
+    const replacedList = service.bucketLists().find(b => b.id === 'replace-bl')!;
+    expect(
+      replacedList.items.find(i => i.id === 'r-old-local')!.linkedTripId,
+    ).toBeUndefined();
+    expect(
+      replacedList.items.find(i => i.id === 'r-incoming-valid')!.linkedTripId,
+    ).toBe('incoming-only');
+  });
 });

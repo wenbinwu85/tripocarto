@@ -2,6 +2,7 @@ import {
   ActivityCategory,
   BucketList,
   BucketListItem,
+  BucketPriority,
   DEFAULT_CURRENCY,
   DocumentType,
   Expense,
@@ -18,6 +19,7 @@ import {
   TripPhoto,
   TripStop,
 } from '../models/trip.model';
+import {parseLocalDate} from './date.utils';
 import {sanitizeHttpUrl} from './sanitize.utils';
 import {parseTimeToMinutes} from './trip-schedule.utils';
 
@@ -48,7 +50,7 @@ const VALID_TRANSPORT_MODES = new Set<TransportMode>([
   'walk',
 ]);
 
-const VALID_ACTIVITY_CATEGORIES = new Set<ActivityCategory>([
+export const VALID_ACTIVITY_CATEGORIES = new Set<ActivityCategory>([
   'sight',
   'food',
   'lodging',
@@ -57,7 +59,14 @@ const VALID_ACTIVITY_CATEGORIES = new Set<ActivityCategory>([
   'note',
 ]);
 
+export const VALID_BUCKET_PRIORITIES = new Set<BucketPriority>([
+  'high',
+  'normal',
+  'someday',
+]);
+
 const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
+const YMD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type ParsedTripImportPayload =
   | {ok: true; trips: Trip[]; bucketLists: BucketList[]}
@@ -464,7 +473,20 @@ export function reviveTrip(raw: unknown): Trip | null {
   };
 }
 
-export function reviveBucketList(raw: unknown): BucketList | null {
+export function reviveVisitedAt(
+  raw: unknown,
+  visited: boolean,
+): string | undefined {
+  if (!visited) return undefined;
+  const trimmed = reviveOptionalString(raw);
+  if (!trimmed || !YMD_DATE_RE.test(trimmed)) return undefined;
+  return parseLocalDate(trimmed) ? trimmed : undefined;
+}
+
+export function reviveBucketList(
+  raw: unknown,
+  validTripIds?: ReadonlySet<string>,
+): BucketList | null {
   if (!isRecord(raw)) return null;
   if (
     typeof raw['id'] !== 'string' ||
@@ -491,14 +513,44 @@ export function reviveBucketList(raw: unknown): BucketList | null {
       const parsedDate = item['addedAt']
         ? new Date(item['addedAt'] as string | number | Date)
         : new Date();
+      const visited = Boolean(item['visited']);
+      const rawCategory = item['category'];
+      const category =
+        typeof rawCategory === 'string' &&
+        VALID_ACTIVITY_CATEGORIES.has(rawCategory as ActivityCategory)
+          ? (rawCategory as ActivityCategory)
+          : undefined;
+      const rawPriority = item['priority'];
+      const priority =
+        typeof rawPriority === 'string' &&
+        VALID_BUCKET_PRIORITIES.has(rawPriority as BucketPriority)
+          ? (rawPriority as BucketPriority)
+          : undefined;
+      const rawCountryCode = reviveOptionalString(item['countryCode']);
+      const rawLinkedTripId = reviveOptionalString(item['linkedTripId']);
+      const linkedTripId =
+        rawLinkedTripId && (!validTripIds || validTripIds.has(rawLinkedTripId))
+          ? rawLinkedTripId
+          : undefined;
       return {
         id: item['id'] as string,
         name: (item['name'] as string).trim(),
         lat: item['lat'] as number,
         lng: item['lng'] as number,
         addedAt: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
-        visited: Boolean(item['visited']),
+        visited,
+        visitedAt: reviveVisitedAt(item['visitedAt'], visited),
         notes: reviveOptionalString(item['notes']),
+        category,
+        countryCode: rawCountryCode?.toUpperCase(),
+        countryName: reviveOptionalString(item['countryName']),
+        priority,
+        bestSeason: reviveOptionalString(item['bestSeason']),
+        url:
+          typeof item['url'] === 'string'
+            ? sanitizeHttpUrl(item['url'])
+            : undefined,
+        linkedTripId,
       };
     });
 
@@ -506,8 +558,29 @@ export function reviveBucketList(raw: unknown): BucketList | null {
     id: raw['id'],
     name: raw['name'].trim(),
     color: typeof raw['color'] === 'string' ? raw['color'] : '#d97706',
+    description: reviveOptionalString(raw['description']),
     items,
   };
+}
+
+export function pruneDanglingBucketTripLinks(
+  lists: BucketList[],
+  validTripIds: ReadonlySet<string>,
+): {lists: BucketList[]; changed: boolean} {
+  let changed = false;
+  const nextLists = lists.map(list => {
+    let listChanged = false;
+    const nextItems = list.items.map(item => {
+      if (item.linkedTripId && !validTripIds.has(item.linkedTripId)) {
+        listChanged = true;
+        changed = true;
+        return {...item, linkedTripId: undefined};
+      }
+      return item;
+    });
+    return listChanged ? {...list, items: nextItems} : list;
+  });
+  return {lists: changed ? nextLists : lists, changed};
 }
 
 export function parseTripImportPayload(rawJson: string): ParsedTripImportPayload {
@@ -540,7 +613,7 @@ export function parseTripImportPayload(rawJson: string): ParsedTripImportPayload
     .map(reviveTrip)
     .filter((t): t is Trip => t !== null);
   const bucketLists = parsed['bucketLists']
-    .map(reviveBucketList)
+    .map(raw => reviveBucketList(raw))
     .filter((b): b is BucketList => b !== null);
 
   if (parsed['trips'].length > 0 && trips.length === 0) {

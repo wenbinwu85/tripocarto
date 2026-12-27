@@ -28,6 +28,7 @@ import {
   extractTrailingCountrySegment,
   resolveCountryIsoCode,
 } from '../utils/country.utils';
+import {formatLocalDate} from '../utils/date.utils';
 import {
   createDefaultBucketLists,
   createDefaultTrips,
@@ -41,12 +42,16 @@ import {
   normalizeTripBudget,
 } from '../utils/trip-domain.utils';
 import {
+  VALID_ACTIVITY_CATEGORIES,
+  VALID_BUCKET_PRIORITIES,
   compareActivitiesByTime,
   generateId,
   parseTripImportPayload,
+  pruneDanglingBucketTripLinks,
   reorderArray,
   reviveDurationMinutes,
   reviveGeoPoint,
+  reviveVisitedAt,
 } from '../utils/trip-reviver.utils';
 import {
   deriveTripSchedule,
@@ -294,6 +299,24 @@ export class TripService {
     return [...codes];
   });
 
+  readonly wishlistCountryCodes = computed<string[]>(() => {
+    const excluded = new Set([
+      ...this.visitedCountryCodes(),
+      ...this.plannedCountryCodes(),
+    ]);
+    const codes = new Set<string>();
+    for (const list of this.bucketLists()) {
+      for (const item of list.items) {
+        if (item.visited) continue;
+        const code = resolveCountryIsoCode(item);
+        if (code && !excluded.has(code)) {
+          codes.add(code);
+        }
+      }
+    }
+    return [...codes];
+  });
+
   readonly totalCountriesVisited = computed(() => {
     const countries = new Set<string>();
     for (const trip of this.pastTrips()) {
@@ -400,6 +423,25 @@ export class TripService {
     this.pushUndoSnapshot(`"${target.name}"`);
     this.tripsSignal.update(trips => trips.filter(t => t.id !== id));
     this.storage.scheduleTripDelete(id);
+    const hasLinkedItems = this.bucketListsSignal().some(list =>
+      list.items.some(item => item.linkedTripId === id),
+    );
+    if (hasLinkedItems) {
+      this.updateBucketLists(lists =>
+        lists.map(list =>
+          list.items.some(item => item.linkedTripId === id)
+            ? {
+                ...list,
+                items: list.items.map(item =>
+                  item.linkedTripId === id
+                    ? {...item, linkedTripId: undefined}
+                    : item,
+                ),
+              }
+            : list,
+        ),
+      );
+    }
     this.showToast(this.i18n.t('toast.deletedTrip', {name: target.name}), true);
   }
 
@@ -1583,26 +1625,47 @@ export class TripService {
   }
 
   // --- Bucket Lists ---
-  addBucketList(name: string, color: string): void {
+  addBucketList(
+    name: string,
+    color: string,
+    description?: string,
+  ): BucketList | undefined {
     const trimmedName = name.trim();
-    if (!trimmedName) return;
+    if (!trimmedName) return undefined;
 
     const newList: BucketList = {
       id: generateId(),
       name: trimmedName,
       color,
+      description: description?.trim() || undefined,
       items: [],
     };
     this.updateBucketLists(lists => [...lists, newList]);
+    return newList;
   }
 
-  updateBucketList(id: string, name: string, color: string): void {
+  updateBucketList(
+    id: string,
+    name: string,
+    color: string,
+    description?: string,
+  ): void {
     const trimmedName = name.trim();
     if (!trimmedName) return;
 
     this.updateBucketLists(lists =>
       lists.map(list =>
-        list.id === id ? {...list, name: trimmedName, color} : list,
+        list.id === id
+          ? {
+              ...list,
+              name: trimmedName,
+              color,
+              description:
+                description !== undefined
+                  ? description.trim() || undefined
+                  : list.description,
+            }
+          : list,
       ),
     );
   }
@@ -1619,23 +1682,24 @@ export class TripService {
   addBucketListItem(
     listId: string,
     item: Omit<BucketListItem, 'id' | 'addedAt'>,
-  ): void {
+  ): BucketListItem | undefined {
     const trimmedName = item.name.trim();
-    if (!trimmedName) return;
+    if (!trimmedName) return undefined;
+    if (!this.bucketListsSignal().some(list => list.id === listId)) {
+      return undefined;
+    }
 
     const newItem: BucketListItem = {
-      ...item,
-      name: trimmedName,
-      notes: item.notes?.trim() || undefined,
+      ...this.normalizeBucketItemFields(item, trimmedName),
       id: generateId(),
       addedAt: new Date(),
-      visited: Boolean(item.visited),
     };
     this.updateBucketLists(lists =>
       lists.map(list =>
         list.id === listId ? {...list, items: [...list.items, newItem]} : list,
       ),
     );
+    return newItem;
   }
 
   updateBucketListItem(listId: string, updatedItem: BucketListItem): void {
@@ -1650,12 +1714,35 @@ export class TripService {
           items: list.items.map(item =>
             item.id === updatedItem.id
               ? {
-                  ...updatedItem,
-                  name: trimmedName,
-                  notes: updatedItem.notes?.trim() || undefined,
+                  ...this.normalizeBucketItemFields(updatedItem, trimmedName),
+                  id: updatedItem.id,
+                  addedAt: updatedItem.addedAt,
                 }
               : item,
           ),
+        };
+      }),
+    );
+  }
+
+  toggleBucketListItemVisited(listId: string, itemId: string): void {
+    const list = this.bucketListsSignal().find(l => l.id === listId);
+    if (!list?.items.some(i => i.id === itemId)) return;
+
+    this.updateBucketLists(lists =>
+      lists.map(l => {
+        if (l.id !== listId) return l;
+        return {
+          ...l,
+          items: l.items.map(item => {
+            if (item.id !== itemId) return item;
+            const nextVisited = !item.visited;
+            return {
+              ...item,
+              visited: nextVisited,
+              visitedAt: nextVisited ? formatLocalDate(new Date()) : undefined,
+            };
+          }),
         };
       }),
     );
@@ -1677,27 +1764,59 @@ export class TripService {
     this.showToast(this.i18n.t('toast.removedItem', {name: item.name}), true);
   }
 
+  moveBucketListItem(
+    fromListId: string,
+    toListId: string,
+    previousIndex: number,
+    currentIndex: number,
+  ): void {
+    const currentLists = this.bucketListsSignal();
+    const fromList = currentLists.find(l => l.id === fromListId);
+    const toList = currentLists.find(l => l.id === toListId);
+    if (!fromList || !toList) return;
+    if (previousIndex < 0 || previousIndex >= fromList.items.length) return;
+
+    if (fromListId === toListId) {
+      if (
+        currentIndex < 0 ||
+        currentIndex >= fromList.items.length ||
+        previousIndex === currentIndex
+      ) {
+        return;
+      }
+      this.updateBucketLists(lists =>
+        lists.map(list => {
+          if (list.id !== fromListId) return list;
+          const nextItems = [...list.items];
+          reorderArray(nextItems, previousIndex, currentIndex);
+          return {...list, items: nextItems};
+        }),
+      );
+      return;
+    }
+
+    const nextFrom = [...fromList.items];
+    const [moved] = nextFrom.splice(previousIndex, 1);
+    if (!moved) return;
+    const nextTo = [...toList.items];
+    const safeIndex = Math.max(0, Math.min(currentIndex, nextTo.length));
+    nextTo.splice(safeIndex, 0, moved);
+
+    this.updateBucketLists(lists =>
+      lists.map(list => {
+        if (list.id === fromListId) return {...list, items: nextFrom};
+        if (list.id === toListId) return {...list, items: nextTo};
+        return list;
+      }),
+    );
+  }
+
   reorderBucketList(
     listId: string,
     previousIndex: number,
     currentIndex: number,
   ): void {
-    this.updateBucketLists(lists =>
-      lists.map(list => {
-        if (list.id !== listId) return list;
-        const newItems = [...list.items];
-        if (
-          previousIndex < 0 ||
-          currentIndex < 0 ||
-          previousIndex >= newItems.length ||
-          currentIndex >= newItems.length
-        ) {
-          return list;
-        }
-        reorderArray(newItems, previousIndex, currentIndex);
-        return {...list, items: newItems};
-      }),
-    );
+    this.moveBucketListItem(listId, listId, previousIndex, currentIndex);
   }
 
   promoteBucketItemToTrip(
@@ -1707,21 +1826,30 @@ export class TripService {
   ): Trip | undefined {
     const list = this.bucketLists().find(l => l.id === listId);
     const item = list?.items.find(i => i.id === itemId);
-    if (!list || !item) return undefined;
+    if (!list || !item || !areValidCoords(item.lat, item.lng)) return undefined;
 
     if (targetTripId) {
       const target = this.getTrip(targetTripId);
       if (!target) return undefined;
-      this.addStop(targetTripId, {
-        name: item.name,
-        lat: item.lat,
-        lng: item.lng,
-      });
+      this.pushUndoSnapshot(`"${item.name}"`);
+      this.addStop(
+        targetTripId,
+        {
+          name: item.name,
+          lat: item.lat,
+          lng: item.lng,
+          countryCode: item.countryCode,
+          countryName: item.countryName,
+        },
+        {initialDays: DEFAULT_INITIAL_DAYS},
+      );
+      this.setBucketItemLinkedTrip(listId, itemId, targetTripId);
       this.showToast(
         this.i18n.t('toast.addedToTrip', {
           item: item.name,
           trip: target.name,
         }),
+        true,
       );
       return this.getTrip(targetTripId);
     }
@@ -1732,9 +1860,12 @@ export class TripService {
       name: item.name,
       lat: item.lat,
       lng: item.lng,
+      countryCode: item.countryCode?.trim().toUpperCase() || undefined,
+      countryName: item.countryName?.trim() || undefined,
       days: createBlankDays(DEFAULT_INITIAL_DAYS),
       ideas: [],
     };
+    this.pushUndoSnapshot(`"${item.name}"`);
     const created = this.addTrip({
       name: tripName,
       description: this.i18n.t('trip.plannedFromList', {listName: list.name}),
@@ -1746,7 +1877,154 @@ export class TripService {
       links: [],
       photos: [],
     });
-    this.showToast(this.i18n.t('toast.createdTrip', {name: created.name}));
+    this.setBucketItemLinkedTrip(listId, itemId, created.id);
+    this.showToast(this.i18n.t('toast.createdTrip', {name: created.name}), true);
+    return created;
+  }
+
+  promoteBucketItemToStopIdea(
+    listId: string,
+    itemId: string,
+    tripId: string,
+    stopId: string,
+  ): ItineraryActivity | undefined {
+    const list = this.bucketLists().find(l => l.id === listId);
+    const item = list?.items.find(i => i.id === itemId);
+    const trip = this.getTrip(tripId);
+    const stop = trip?.stops.find(s => s.id === stopId);
+    if (!list || !item || !trip || !stop || !areValidCoords(item.lat, item.lng)) {
+      return undefined;
+    }
+
+    this.pushUndoSnapshot(`"${item.name}"`);
+    const created = this.addActivity(
+      tripId,
+      {kind: 'ideas', stopId},
+      {
+        title: item.name,
+        category: item.category ?? 'sight',
+        notes: item.notes,
+        place: {
+          name: item.name,
+          lat: item.lat,
+          lng: item.lng,
+        },
+      },
+    );
+    if (!created) return undefined;
+
+    this.setBucketItemLinkedTrip(listId, itemId, tripId);
+    this.showToast(
+      this.i18n.t('toast.addedBucketIdea', {
+        item: item.name,
+        stop: stop.name,
+      }),
+      true,
+    );
+    return created;
+  }
+
+  createTripFromBucketItems(
+    selections: {listId: string; itemId: string}[],
+    options?: {name?: string; daysPerStop?: number},
+  ): Trip | undefined {
+    const seen = new Set<string>();
+    const resolved: {list: BucketList; item: BucketListItem}[] = [];
+    const lists = this.bucketListsSignal();
+
+    for (const sel of selections) {
+      const key = `${sel.listId}:${sel.itemId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const list = lists.find(l => l.id === sel.listId);
+      const item = list?.items.find(i => i.id === sel.itemId);
+      if (!list || !item || !areValidCoords(item.lat, item.lng)) continue;
+      resolved.push({list, item});
+    }
+
+    if (resolved.length === 0) return undefined;
+
+    const rawDays = options?.daysPerStop;
+    const daysPerStop =
+      typeof rawDays === 'number' && Number.isFinite(rawDays)
+        ? Math.min(14, Math.max(1, Math.trunc(rawDays)))
+        : DEFAULT_INITIAL_DAYS;
+
+    const shortName = (raw: string) => raw.split(/[,，]/)[0].trim() || raw;
+    let tripName = options?.name?.trim() ?? '';
+    if (!tripName) {
+      const first = shortName(resolved[0].item.name);
+      if (resolved.length === 1) {
+        tripName = first;
+      } else if (resolved.length === 2) {
+        tripName = this.i18n.t('bucket.defaultTripPair', {
+          first,
+          second: shortName(resolved[1].item.name),
+        });
+      } else {
+        tripName = this.i18n.t('bucket.defaultTripMulti', {
+          first,
+          count: resolved.length - 1,
+        });
+      }
+    }
+
+    const stops: TripStop[] = resolved.map(({item}) => ({
+      id: generateId(),
+      name: item.name,
+      lat: item.lat,
+      lng: item.lng,
+      countryCode: item.countryCode?.trim().toUpperCase() || undefined,
+      countryName: item.countryName?.trim() || undefined,
+      days: createBlankDays(daysPerStop),
+      ideas: [],
+    }));
+    const notes = resolved
+      .filter(({item}) => Boolean(item.notes?.trim()))
+      .map(({item}) => `- ${item.name}: ${item.notes!.trim()}`)
+      .join('\n');
+    const uniqueListNames = [...new Set(resolved.map(r => r.list.name))];
+
+    this.pushUndoSnapshot(`"${tripName}"`);
+    const created = this.addTrip({
+      name: tripName,
+      description: this.i18n.t('trip.plannedFromList', {
+        listName: uniqueListNames.join(', '),
+      }),
+      status: 'planned',
+      color: resolved[0].list.color || '#d95d39',
+      stops,
+      legs: [],
+      notes,
+      links: [],
+      photos: [],
+    });
+
+    const selectedKeys = new Set(resolved.map(r => `${r.list.id}:${r.item.id}`));
+    this.updateBucketLists(currentLists =>
+      currentLists.map(list => {
+        const hasMatch = list.items.some(item =>
+          selectedKeys.has(`${list.id}:${item.id}`),
+        );
+        if (!hasMatch) return list;
+        return {
+          ...list,
+          items: list.items.map(item =>
+            selectedKeys.has(`${list.id}:${item.id}`)
+              ? {...item, linkedTripId: created.id}
+              : item,
+          ),
+        };
+      }),
+    );
+
+    this.showToast(
+      this.i18n.t('toast.createdMultiStopTrip', {
+        name: created.name,
+        count: stops.length,
+      }),
+      true,
+    );
     return created;
   }
 
@@ -1794,16 +2072,25 @@ export class TripService {
       for (const bucket of incomingBuckets) {
         bucketMap.set(bucket.id, bucket);
       }
-      const nextBuckets = [...bucketMap.values()];
+      const validTripIds = new Set(nextTrips.map(t => t.id));
+      const nextBuckets = pruneDanglingBucketTripLinks(
+        [...bucketMap.values()],
+        validTripIds,
+      ).lists;
 
       this.tripsSignal.set(nextTrips);
       this.bucketListsSignal.set(nextBuckets);
       this.storage.scheduleFullSync(nextTrips, nextBuckets);
     } else {
+      const validTripIds = new Set(incomingTrips.map(t => t.id));
+      const nextBuckets = pruneDanglingBucketTripLinks(
+        incomingBuckets,
+        validTripIds,
+      ).lists;
       this.undoStack = [];
       this.tripsSignal.set(incomingTrips);
-      this.bucketListsSignal.set(incomingBuckets);
-      this.storage.scheduleFullSync(incomingTrips, incomingBuckets);
+      this.bucketListsSignal.set(nextBuckets);
+      this.storage.scheduleFullSync(incomingTrips, nextBuckets);
       void this.pruneUnusedMedia();
     }
 
@@ -1848,6 +2135,55 @@ export class TripService {
     const next = updater(this.bucketListsSignal());
     this.bucketListsSignal.set(next);
     this.storage.scheduleBucketListsSave(next);
+  }
+
+  private normalizeBucketItemFields(
+    item: Omit<BucketListItem, 'id' | 'addedAt'>,
+    trimmedName: string,
+  ): Omit<BucketListItem, 'id' | 'addedAt'> {
+    const visited = Boolean(item.visited);
+    const category =
+      item.category && VALID_ACTIVITY_CATEGORIES.has(item.category)
+        ? item.category
+        : undefined;
+    const priority =
+      item.priority && VALID_BUCKET_PRIORITIES.has(item.priority)
+        ? item.priority
+        : undefined;
+    return {
+      name: trimmedName,
+      lat: item.lat,
+      lng: item.lng,
+      visited,
+      visitedAt: reviveVisitedAt(item.visitedAt, visited),
+      notes: item.notes?.trim() || undefined,
+      category,
+      countryCode: item.countryCode?.trim().toUpperCase() || undefined,
+      countryName: item.countryName?.trim() || undefined,
+      priority,
+      bestSeason: item.bestSeason?.trim() || undefined,
+      url: sanitizeHttpUrl(item.url),
+      linkedTripId: item.linkedTripId?.trim() || undefined,
+    };
+  }
+
+  private setBucketItemLinkedTrip(
+    listId: string,
+    itemId: string,
+    tripId: string,
+  ): void {
+    this.updateBucketLists(lists =>
+      lists.map(list =>
+        list.id === listId
+          ? {
+              ...list,
+              items: list.items.map(item =>
+                item.id === itemId ? {...item, linkedTripId: tripId} : item,
+              ),
+            }
+          : list,
+      ),
+    );
   }
 
   private pushUndoSnapshot(label: string): void {

@@ -286,6 +286,7 @@ export class TripStorageService implements OnDestroy {
         }
       }
 
+      const validTripIds = new Set(trips.map(t => t.id));
       const activeLocale = this.i18n.locale();
       let bucketLists = createDefaultBucketLists(activeLocale);
       const rawBuckets = localStorage.getItem(V3_BUCKETS_KEY);
@@ -294,7 +295,7 @@ export class TripStorageService implements OnDestroy {
           const parsedBuckets: unknown = JSON.parse(rawBuckets);
           if (Array.isArray(parsedBuckets)) {
             const revivedBuckets = parsedBuckets
-              .map(reviveBucketList)
+              .map(raw => reviveBucketList(raw, validTripIds))
               .filter((b): b is BucketList => b !== null);
             bucketLists =
               parsedBuckets.length > 0 && revivedBuckets.length === 0

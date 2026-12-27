@@ -258,4 +258,187 @@ describe('TripStorageService', () => {
     expect(storage.bytesUsed()).toBe(expectedBytes);
     expect(storage.bytesUsed()).toBeGreaterThan(0);
   });
+
+  it('revives legacy v3 bucket lists without new optional fields and persists enriched v3 fields cleanly', () => {
+    localStorage.setItem(
+      V3_META_KEY,
+      JSON.stringify({
+        schemaVersion: 3,
+        tripIds: ['t-linked'],
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    localStorage.setItem(
+      `${V3_TRIP_KEY_PREFIX}t-linked`,
+      JSON.stringify(makeTrip('t-linked', 'Peru Journey')),
+    );
+    localStorage.setItem(
+      V3_BUCKETS_KEY,
+      JSON.stringify([
+        {
+          id: 'legacy-list',
+          name: 'Legacy List',
+          color: '#0d9488',
+          items: [
+            {
+              id: 'legacy-item',
+              name: 'Old Spot',
+              lat: 48.8566,
+              lng: 2.3522,
+              addedAt: '2025-01-01T00:00:00.000Z',
+              visited: false,
+            },
+          ],
+        },
+        {
+          id: 'enriched-list',
+          name: 'Enriched List',
+          color: '#d97706',
+          description: '  Iconic places  ',
+          items: [
+            {
+              id: 'bad-fields',
+              name: '  Machu Picchu  ',
+              lat: -13.1631,
+              lng: -72.545,
+              addedAt: '2025-06-01T00:00:00.000Z',
+              visited: false,
+              visitedAt: '2025-06-10',
+              category: 'invalid-cat',
+              priority: 'urgent',
+              countryCode: ' pe ',
+              countryName: '  Peru  ',
+              bestSeason: '  May–Sep  ',
+              url: 'javascript:alert(1)',
+              notes: '  Book early  ',
+              linkedTripId: 't-linked',
+            },
+            {
+              id: 'valid-fields',
+              name: 'Santorini',
+              lat: 36.3932,
+              lng: 25.4615,
+              addedAt: '2025-06-02T00:00:00.000Z',
+              visited: true,
+              visitedAt: '2025-09-12',
+              category: 'sight',
+              priority: 'high',
+              countryCode: 'gr',
+              countryName: 'Greece',
+              bestSeason: 'Sep–Oct',
+              url: ' https://example.com/santorini ',
+            },
+          ],
+        },
+      ]),
+    );
+
+    const storage = TestBed.inject(TripStorageService);
+    const loaded = storage.loadInitialData();
+    const legacy = loaded.bucketLists.find(b => b.id === 'legacy-list')!;
+    expect(legacy.description).toBeUndefined();
+    expect(legacy.items[0].visited).toBe(false);
+    expect(legacy.items[0].visitedAt).toBeUndefined();
+    expect(legacy.items[0].category).toBeUndefined();
+    expect(legacy.items[0].priority).toBeUndefined();
+    expect(legacy.items[0].linkedTripId).toBeUndefined();
+
+    const enriched = loaded.bucketLists.find(b => b.id === 'enriched-list')!;
+    expect(enriched.description).toBe('Iconic places');
+
+    const bad = enriched.items.find(i => i.id === 'bad-fields')!;
+    expect(bad.name).toBe('Machu Picchu');
+    expect(bad.visited).toBe(false);
+    expect(bad.visitedAt).toBeUndefined();
+    expect(bad.category).toBeUndefined();
+    expect(bad.priority).toBeUndefined();
+    expect(bad.countryCode).toBe('PE');
+    expect(bad.countryName).toBe('Peru');
+    expect(bad.bestSeason).toBe('May–Sep');
+    expect(bad.url).toBeUndefined();
+    expect(bad.notes).toBe('Book early');
+    expect(bad.linkedTripId).toBe('t-linked');
+
+    const valid = enriched.items.find(i => i.id === 'valid-fields')!;
+    expect(valid.visited).toBe(true);
+    expect(valid.visitedAt).toBe('2025-09-12');
+    expect(valid.category).toBe('sight');
+    expect(valid.priority).toBe('high');
+    expect(valid.countryCode).toBe('GR');
+    expect(valid.countryName).toBe('Greece');
+    expect(valid.bestSeason).toBe('Sep–Oct');
+    expect(valid.url).toBe('https://example.com/santorini');
+
+    // Persist enriched lists and verify round-trip
+    storage.scheduleBucketListsSave(loaded.bucketLists);
+    storage.flush();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const reloaded = TestBed.inject(TripStorageService).loadInitialData();
+    const reloadedEnriched = reloaded.bucketLists.find(
+      b => b.id === 'enriched-list',
+    )!;
+    expect(reloadedEnriched.description).toBe('Iconic places');
+    expect(reloadedEnriched.items[1].url).toBe('https://example.com/santorini');
+    expect(reloadedEnriched.items[1].visitedAt).toBe('2025-09-12');
+  });
+
+  it('prunes dangling linkedTripId when a referenced trip record is corrupted or missing on reload', () => {
+    localStorage.setItem(
+      V3_META_KEY,
+      JSON.stringify({
+        schemaVersion: 3,
+        tripIds: ['alive', 'corrupt', 'missing'],
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+    localStorage.setItem(
+      `${V3_TRIP_KEY_PREFIX}alive`,
+      JSON.stringify(makeTrip('alive', 'Alive Trip')),
+    );
+    localStorage.setItem(`${V3_TRIP_KEY_PREFIX}corrupt`, '{not-json');
+    localStorage.setItem(
+      V3_BUCKETS_KEY,
+      JSON.stringify([
+        {
+          id: 'bl-links',
+          name: 'Linked Bucket',
+          color: '#d97706',
+          items: [
+            {
+              id: 'i-alive',
+              name: 'Alive Spot',
+              lat: 10,
+              lng: 20,
+              addedAt: '2025-01-01T00:00:00.000Z',
+              linkedTripId: 'alive',
+            },
+            {
+              id: 'i-corrupt',
+              name: 'Corrupt Trip Spot',
+              lat: 11,
+              lng: 21,
+              addedAt: '2025-01-01T00:00:00.000Z',
+              linkedTripId: 'corrupt',
+            },
+            {
+              id: 'i-missing',
+              name: 'Missing Trip Spot',
+              lat: 12,
+              lng: 22,
+              addedAt: '2025-01-01T00:00:00.000Z',
+              linkedTripId: 'missing',
+            },
+          ],
+        },
+      ]),
+    );
+
+    const storage = TestBed.inject(TripStorageService);
+    const loaded = storage.loadInitialData();
+    const items = loaded.bucketLists[0].items;
+    expect(items.find(i => i.id === 'i-alive')!.linkedTripId).toBe('alive');
+    expect(items.find(i => i.id === 'i-corrupt')!.linkedTripId).toBeUndefined();
+    expect(items.find(i => i.id === 'i-missing')!.linkedTripId).toBeUndefined();
+  });
 });

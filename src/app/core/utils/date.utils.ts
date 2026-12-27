@@ -189,6 +189,10 @@ export interface SeasonalArchiveRange {
   isHistoricalTrip: boolean;
 }
 
+export function formatLocalDate(date: Date): string {
+  return formatYmd(date);
+}
+
 function formatYmd(date: Date): string {
   const yyyy = String(date.getFullYear()).padStart(4, '0');
   const mm = String(date.getMonth() + 1).padStart(2, '0');
