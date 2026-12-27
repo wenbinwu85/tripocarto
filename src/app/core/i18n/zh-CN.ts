@@ -477,6 +477,10 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'draftPin.newDayOne': '新建第 1 天',
   'draftPin.resolvingPlace': '正在识别地点…',
   'draftPin.dismissAria': '关闭标记卡片',
+  'draftPin.categoryAria': '分类',
+  'draftPin.targetStopAria': '目标站点',
+  'draftPin.targetDayAria': '目标日程',
+  'draftPin.durationAria': '时长',
 
   // Links & Photos
   'links.heading': '链接与资源',

@@ -482,6 +482,10 @@ export const EN_MESSAGES = {
   'draftPin.newDayOne': 'New Day 1',
   'draftPin.resolvingPlace': 'Looking up place...',
   'draftPin.dismissAria': 'Dismiss pinned spot',
+  'draftPin.categoryAria': 'Category',
+  'draftPin.targetStopAria': 'Target stop',
+  'draftPin.targetDayAria': 'Target day',
+  'draftPin.durationAria': 'Duration',
 
   // Links & Photos
   'links.heading': 'Links & Resources',
