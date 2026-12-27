@@ -1,7 +1,7 @@
-import {Location, Trip} from '../models/trip.model';
+import {RouteLeg, Trip} from '../models/trip.model';
 import {parseLocalDate, shiftDateString} from './date.utils';
+import {deriveTripSchedule, parseTimeToMinutes} from './trip-schedule.utils';
 
-const TIME_HH_MM_RE = /^(\d{1,2}):(\d{2})$/;
 const utf8Encoder = new TextEncoder();
 
 function formatDateCompact(date: Date): string {
@@ -31,6 +31,14 @@ function nextDayCompact(dateStr: string): string | null {
   const shifted = shiftDateString(dateStr, 1);
   const parsed = parseLocalDate(shifted);
   return parsed ? formatDateCompact(parsed) : null;
+}
+
+function formatLegSummary(leg: RouteLeg, fromName: string, toName: string): string {
+  const route = fromName && toName ? `${fromName} → ${toName}` : toName || fromName || 'Transit';
+  if (leg.carrier?.trim()) {
+    return `${route} (${leg.carrier.trim()})`;
+  }
+  return route;
 }
 
 /**
@@ -87,52 +95,44 @@ export function buildIcsFilename(tripName: string): string {
   return slug ? `${slug}.ics` : 'tripocarto-trip.ics';
 }
 
-function parseValidTime(time?: string): {hours: number; minutes: number} | null {
-  if (!time) return null;
-  const match = TIME_HH_MM_RE.exec(time.trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-    return null;
-  }
-  return {hours, minutes};
-}
-
-function formatStopChain(locations: Location[]): string {
-  return [...locations]
-    .sort((a, b) => a.order - b.order)
-    .map(loc => loc.name)
-    .join(' → ');
-}
-
 /**
- * Counts how many VEVENT blocks buildTripIcs will generate for a trip.
+ * Counts how many VEVENT blocks buildTripIcs will generate for a v3 trip.
+ * Returns 0 when the trip has no valid startDate.
  */
 export function countTripCalendarEvents(trip: Trip): number {
-  let count = 0;
-  if (parseLocalDate(trip.startDate)) {
-    count += 1;
+  const schedule = deriveTripSchedule(trip);
+  if (!schedule.effectiveStartDate) {
+    return 0;
   }
-  for (const day of trip.itinerary ?? []) {
-    if (!parseLocalDate(day.date)) continue;
-    count += day.activities.length;
-  }
-  for (const loc of trip.locations) {
-    if (parseLocalDate(loc.arrivalDate)) {
+
+  let count = 1; // Trip span event
+
+  for (const stopSchedule of schedule.stops) {
+    if (!stopSchedule.isPassThrough && parseLocalDate(stopSchedule.arrivalDate)) {
       count += 1;
     }
   }
+
+  for (const daySchedule of schedule.allDays) {
+    if (!parseLocalDate(daySchedule.date)) continue;
+    if (daySchedule.isTransferDay) {
+      count += daySchedule.transferLegs.length;
+    }
+    count += daySchedule.day.activities.length;
+  }
+
   return count;
 }
 
 /**
- * Generates an RFC 5545 .ics calendar string for a Tripocarto trip.
+ * Generates an RFC 5545 .ics calendar string for a v3 Tripocarto trip
+ * using pure derived dates, stop stay anchors, rolled-up transfer legs, and exact durations.
  */
 export function buildTripIcs(
   trip: Trip,
   options?: {generatedAt?: Date; prodId?: string},
 ): string {
+  const schedule = deriveTripSchedule(trip);
   const dtStamp = formatUtcStamp(options?.generatedAt ?? new Date());
   const prodId = options?.prodId ?? '-//Tripocarto//Atlas Journal//EN';
   const lines: string[] = [
@@ -144,114 +144,170 @@ export function buildTripIcs(
     `X-WR-CALNAME:${escapeIcsText(trip.name)}`,
   ];
 
-  const locationMap = new Map(trip.locations.map(loc => [loc.id, loc]));
+  const startStr = schedule.effectiveStartDate;
+  const startDate = parseLocalDate(startStr);
 
-  // 1. All-day trip span event
-  const tripStart = parseLocalDate(trip.startDate);
-  if (tripStart && trip.startDate) {
+  if (startDate && startStr) {
+    // 1. All-day trip span event
     const endDateStr =
-      trip.endDate &&
-      parseLocalDate(trip.endDate) &&
-      parseLocalDate(trip.endDate)!.getTime() >= tripStart.getTime()
-        ? trip.endDate
-        : trip.startDate;
-    const exclusiveEnd = nextDayCompact(endDateStr);
-    if (exclusiveEnd) {
+      schedule.effectiveEndDate &&
+      parseLocalDate(schedule.effectiveEndDate) &&
+      parseLocalDate(schedule.effectiveEndDate)!.getTime() >= startDate.getTime()
+        ? schedule.effectiveEndDate
+        : startStr;
+    const exclusiveSpanEnd = nextDayCompact(endDateStr);
+    if (exclusiveSpanEnd) {
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:trip-${trip.id}-span@tripocarto.app`);
       lines.push(`DTSTAMP:${dtStamp}`);
-      lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(tripStart)}`);
-      lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+      lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(startDate)}`);
+      lines.push(`DTEND;VALUE=DATE:${exclusiveSpanEnd}`);
       lines.push(`SUMMARY:${escapeIcsText(trip.name)}`);
-      if (trip.locations.length > 0) {
-        lines.push(`LOCATION:${escapeIcsText(formatStopChain(trip.locations))}`);
+      if (trip.stops.length > 0) {
+        const chain = trip.stops.map(s => s.name).join(' → ');
+        lines.push(`LOCATION:${escapeIcsText(chain)}`);
       }
       if (trip.description.trim()) {
         lines.push(`DESCRIPTION:${escapeIcsText(trip.description.trim())}`);
       }
       lines.push('END:VEVENT');
     }
-  }
 
-  // 2. Itinerary activities
-  for (const day of trip.itinerary ?? []) {
-    const dayDate = parseLocalDate(day.date);
-    if (!dayDate) continue;
+    // 2. Stop Stay events (arrivalDate..departureDate, GEO from anchorCoord)
+    for (const stopSchedule of schedule.stops) {
+      if (stopSchedule.isPassThrough) continue;
+      const arrival = parseLocalDate(stopSchedule.arrivalDate);
+      if (!arrival || !stopSchedule.arrivalDate) continue;
 
-    for (const act of day.activities) {
+      const departure = parseLocalDate(stopSchedule.departureDate);
+      // Use check-out date directly as exclusive RFC 5545 DTEND when > arrivalDate;
+      // bump by +1 day for single-day stays so DTEND > DTSTART remains valid.
+      const exclusiveEnd =
+        departure && departure.getTime() > arrival.getTime()
+          ? formatDateCompact(departure)
+          : nextDayCompact(stopSchedule.arrivalDate);
+      if (!exclusiveEnd) continue;
+
+      const {stop, anchorCoord} = stopSchedule;
       lines.push('BEGIN:VEVENT');
-      lines.push(`UID:trip-${trip.id}-act-${act.id}@tripocarto.app`);
+      lines.push(`UID:trip-${trip.id}-stop-${stop.id}@tripocarto.app`);
       lines.push(`DTSTAMP:${dtStamp}`);
+      lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(arrival)}`);
+      lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+      const summary = stop.stay ? `${stop.name} (${stop.stay.name})` : stop.name;
+      lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+      const locationText = stop.stay?.address?.trim() || stop.stay?.name || stop.name;
+      lines.push(`LOCATION:${escapeIcsText(locationText)}`);
+      lines.push(
+        `GEO:${Number(anchorCoord.lat.toFixed(6))};${Number(anchorCoord.lng.toFixed(6))}`,
+      );
+      lines.push('END:VEVENT');
+    }
 
-      const parsedTime = parseValidTime(act.time);
-      if (parsedTime) {
-        const startDt = new Date(
-          dayDate.getFullYear(),
-          dayDate.getMonth(),
-          dayDate.getDate(),
-          parsedTime.hours,
-          parsedTime.minutes,
-        );
-        const endDt = new Date(
-          dayDate.getFullYear(),
-          dayDate.getMonth(),
-          dayDate.getDate(),
-          parsedTime.hours + 1,
-          parsedTime.minutes,
-        );
-        lines.push(`DTSTART:${formatDateTimeFloating(startDt)}`);
-        lines.push(`DTEND:${formatDateTimeFloating(endDt)}`);
-      } else {
-        const exclusiveEnd = nextDayCompact(day.date);
-        lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(dayDate)}`);
-        if (exclusiveEnd) {
-          lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+    // 3. Transfer leg transit events & Activity events per derived day
+    for (const daySchedule of schedule.allDays) {
+      const dayDate = parseLocalDate(daySchedule.date);
+      if (!dayDate || !daySchedule.date) continue;
+
+      if (daySchedule.isTransferDay) {
+        for (const leg of daySchedule.transferLegs) {
+          const fromName = schedule.stopById.get(leg.fromStopId)?.stop.name ?? '';
+          const toName = schedule.stopById.get(leg.toStopId)?.stop.name ?? '';
+          const startMinutes = parseTimeToMinutes(leg.departureTime);
+
+          lines.push('BEGIN:VEVENT');
+          lines.push(`UID:trip-${trip.id}-leg-${leg.id}@tripocarto.app`);
+          lines.push(`DTSTAMP:${dtStamp}`);
+
+          if (startMinutes !== null) {
+            const duration = leg.durationMinutes ?? 60;
+            const startDt = new Date(
+              dayDate.getFullYear(),
+              dayDate.getMonth(),
+              dayDate.getDate(),
+              0,
+              startMinutes,
+            );
+            const endDt = new Date(
+              dayDate.getFullYear(),
+              dayDate.getMonth(),
+              dayDate.getDate(),
+              0,
+              startMinutes + duration,
+            );
+            lines.push(`DTSTART:${formatDateTimeFloating(startDt)}`);
+            lines.push(`DTEND:${formatDateTimeFloating(endDt)}`);
+          } else {
+            const exclusiveEnd = nextDayCompact(daySchedule.date);
+            lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(dayDate)}`);
+            if (exclusiveEnd) {
+              lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+            }
+          }
+
+          lines.push(`SUMMARY:${escapeIcsText(formatLegSummary(leg, fromName, toName))}`);
+          if (fromName && toName) {
+            lines.push(`LOCATION:${escapeIcsText(`${fromName} → ${toName}`)}`);
+          }
+          if (leg.notes?.trim()) {
+            lines.push(`DESCRIPTION:${escapeIcsText(leg.notes.trim())}`);
+          }
+          lines.push('END:VEVENT');
         }
       }
 
-      lines.push(`SUMMARY:${escapeIcsText(act.title)}`);
-      const linkedLoc = act.locationId ? locationMap.get(act.locationId) : undefined;
-      const locationText = act.placeName?.trim() || linkedLoc?.name;
-      if (locationText) {
-        lines.push(`LOCATION:${escapeIcsText(locationText)}`);
+      for (const act of daySchedule.day.activities) {
+        const startMinutes = parseTimeToMinutes(act.time);
+        lines.push('BEGIN:VEVENT');
+        lines.push(`UID:trip-${trip.id}-act-${act.id}@tripocarto.app`);
+        lines.push(`DTSTAMP:${dtStamp}`);
+
+        if (startMinutes !== null) {
+          const duration = act.durationMinutes ?? 60;
+          const startDt = new Date(
+            dayDate.getFullYear(),
+            dayDate.getMonth(),
+            dayDate.getDate(),
+            0,
+            startMinutes,
+          );
+          const endDt = new Date(
+            dayDate.getFullYear(),
+            dayDate.getMonth(),
+            dayDate.getDate(),
+            0,
+            startMinutes + duration,
+          );
+          lines.push(`DTSTART:${formatDateTimeFloating(startDt)}`);
+          lines.push(`DTEND:${formatDateTimeFloating(endDt)}`);
+        } else {
+          const exclusiveEnd = nextDayCompact(daySchedule.date);
+          lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(dayDate)}`);
+          if (exclusiveEnd) {
+            lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+          }
+        }
+
+        lines.push(`SUMMARY:${escapeIcsText(act.title)}`);
+        const locationText = act.place?.name?.trim() || daySchedule.stop?.name;
+        if (locationText) {
+          lines.push(`LOCATION:${escapeIcsText(locationText)}`);
+        }
+        if (
+          act.place &&
+          Number.isFinite(act.place.lat) &&
+          Number.isFinite(act.place.lng)
+        ) {
+          lines.push(
+            `GEO:${Number(act.place.lat.toFixed(6))};${Number(act.place.lng.toFixed(6))}`,
+          );
+        }
+        if (act.notes?.trim()) {
+          lines.push(`DESCRIPTION:${escapeIcsText(act.notes.trim())}`);
+        }
+        lines.push('END:VEVENT');
       }
-      if (
-        typeof act.lat === 'number' &&
-        Number.isFinite(act.lat) &&
-        typeof act.lng === 'number' &&
-        Number.isFinite(act.lng)
-      ) {
-        lines.push(`GEO:${Number(act.lat.toFixed(6))};${Number(act.lng.toFixed(6))}`);
-      }
-      if (act.description?.trim()) {
-        lines.push(`DESCRIPTION:${escapeIcsText(act.description.trim())}`);
-      }
-      lines.push('END:VEVENT');
     }
-  }
-
-  // 3. Dated stop stay events
-  for (const loc of [...trip.locations].sort((a, b) => a.order - b.order)) {
-    const arrival = parseLocalDate(loc.arrivalDate);
-    if (!arrival || !loc.arrivalDate) continue;
-
-    const dep = parseLocalDate(loc.departureDate);
-    const endDateStr =
-      dep && dep.getTime() >= arrival.getTime()
-        ? loc.departureDate!
-        : loc.arrivalDate;
-    const exclusiveEnd = nextDayCompact(endDateStr);
-    if (!exclusiveEnd) continue;
-
-    lines.push('BEGIN:VEVENT');
-    lines.push(`UID:trip-${trip.id}-stop-${loc.id}@tripocarto.app`);
-    lines.push(`DTSTAMP:${dtStamp}`);
-    lines.push(`DTSTART;VALUE=DATE:${formatDateCompact(arrival)}`);
-    lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
-    lines.push(`SUMMARY:${escapeIcsText(loc.name)}`);
-    lines.push(`LOCATION:${escapeIcsText(loc.name)}`);
-    lines.push(`GEO:${Number(loc.lat.toFixed(6))};${Number(loc.lng.toFixed(6))}`);
-    lines.push('END:VEVENT');
   }
 
   lines.push('END:VCALENDAR');

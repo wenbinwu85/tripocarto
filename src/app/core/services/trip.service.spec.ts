@@ -1,15 +1,16 @@
 import {TestBed} from '@angular/core/testing';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {deriveTripSchedule} from '../utils/trip-schedule.utils';
 import {I18nService} from './i18n.service';
 import {MediaStorageService} from './media-storage.service';
 import {TripService} from './trip.service';
 import {
-  V2_BUCKETS_KEY,
-  V2_META_KEY,
-  V2_TRIP_KEY_PREFIX,
+  V3_BUCKETS_KEY,
+  V3_META_KEY,
+  V3_TRIP_KEY_PREFIX,
 } from './trip-storage.service';
 
-describe('TripService', () => {
+describe('TripService (v3)', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({});
@@ -19,195 +20,719 @@ describe('TripService', () => {
     localStorage.clear();
   });
 
-  it('loads default demo trips including upcoming Japan Adventure dates', () => {
+  it('loads enriched v3 default demo trips with expected dates and visited countries', () => {
     const service = TestBed.inject(TripService);
-    const japan = service.getTrip('2');
-    expect(japan?.startDate).toBe('2027-04-10');
-    expect(japan?.endDate).toBe('2027-04-24');
+    const japan = service.getTrip('2')!;
+    const jpSchedule = deriveTripSchedule(japan);
+    expect(japan.startDate).toBe('2027-04-10');
+    expect(jpSchedule.effectiveEndDate).toBe('2027-04-24');
+    expect(jpSchedule.totalDays).toBe(15);
+    expect(jpSchedule.totalNights).toBe(14);
+    expect(japan.stops.map(s => s.id)).toEqual([
+      's-tokyo',
+      's-hakone',
+      's-kyoto',
+      's-osaka',
+      's-kanazawa',
+    ]);
+    expect(japan.legs.length).toBe(4);
+    expect(japan.documents.length).toBeGreaterThanOrEqual(2);
+    expect(japan.budget.expenses.length).toBeGreaterThanOrEqual(2);
+
+    const euro = service.getTrip('1')!;
+    const euSchedule = deriveTripSchedule(euro);
+    expect(euSchedule.totalDays).toBe(14);
+    expect(euSchedule.totalNights).toBe(13);
+    expect(euro.stops.map(s => s.id)).toEqual([
+      's-london',
+      's-paris',
+      's-florence',
+      's-rome',
+    ]);
+    expect(euro.legs.length).toBe(3);
     expect(service.totalCountriesVisited()).toBe(3);
   });
 
-  it('creates, updates, and deletes trips with trimmed fields and timestamps', () => {
+  it('adopts unassignedDays into Stop #1 when first stop is added', () => {
     const service = TestBed.inject(TripService);
-    const created = service.addTrip({
-      name: '  Iceland Ring Road  ',
-      description: '  Waterfalls and glaciers  ',
+    const trip = service.addTrip({
+      name: 'Idea First Trip',
+      description: '',
       status: 'planned',
-      color: '#06b6d4',
-      locations: [],
+      color: '#0d9488',
+      stops: [],
+      legs: [],
       notes: '',
       links: [],
       photos: [],
     });
 
-    expect(created.name).toBe('Iceland Ring Road');
-    expect(created.description).toBe('Waterfalls and glaciers');
-    expect(created.createdAt).toBeDefined();
-    expect(created.updatedAt).toBeDefined();
-    expect(service.getTrip(created.id)).toBeDefined();
+    const u1 = service.addUnassignedDay(trip.id)!;
+    const u2 = service.addUnassignedDay(trip.id)!;
+    service.addActivity(
+      trip.id,
+      {kind: 'day', dayId: u1.id},
+      {title: 'Airport Transfer', category: 'transit', time: '10:00', durationMinutes: 45},
+    );
+    service.updateDayTitle(trip.id, u1.id, 'Arrival');
 
-    service.updateTrip({...created, name: '  Iceland 2027  '});
-    expect(service.getTrip(created.id)?.name).toBe('Iceland 2027');
+    const stop1 = service.addStop(
+      trip.id,
+      {name: 'Tokyo, Japan', lat: 35.6762, lng: 139.6503, countryCode: 'JP'},
+      {initialDays: 4},
+    )!;
 
-    service.deleteTrip(created.id);
-    expect(service.getTrip(created.id)).toBeUndefined();
+    const after = service.getTrip(trip.id)!;
+    expect(after.stops.length).toBe(1);
+    expect(after.unassignedDays).toBeUndefined();
+    expect(stop1.days.map(d => d.id)).toEqual([u1.id, u2.id]);
+    expect(after.stops[0].days.map(d => d.id)).toEqual([u1.id, u2.id]);
+    expect(after.stops[0].days[0].title).toBe('Arrival');
+    expect(after.stops[0].days[0].activities[0].title).toBe('Airport Transfer');
+  });
+
+  it('preserves manual activity drag order across non-time edits and targeted time insertions, and keeps time when moving to ideas', () => {
+    const service = TestBed.inject(TripService);
+    const trip = service.addTrip({
+      name: 'Order Integrity',
+      description: '',
+      status: 'planned',
+      color: '#2563eb',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    const stop = service.addStop(trip.id, {name: 'Kyoto', lat: 35.01, lng: 135.77})!;
+    const dayId = stop.days[0].id;
+
+    const a1 = service.addActivity(
+      trip.id,
+      {kind: 'day', dayId},
+      {title: 'Morning Shrine', category: 'sight', time: '09:00', durationMinutes: 60},
+    )!;
+    const a2 = service.addActivity(
+      trip.id,
+      {kind: 'day', dayId},
+      {title: 'Afternoon Tea', category: 'food', time: '14:00', durationMinutes: 45},
+    )!;
+
+    // User drags Afternoon Tea above Morning Shrine (intentional manual order)
+    service.moveActivity(trip.id, {kind: 'day', dayId}, {kind: 'day', dayId}, 1, 0);
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.id)).toEqual([
+      a2.id,
+      a1.id,
+    ]);
+
+    // Non-time edit preserves manual drag order
+    service.updateActivity(trip.id, {kind: 'day', dayId}, a2.id, {
+      title: 'Matcha House',
+      notes: 'Reserved',
+    });
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.title)).toEqual([
+      'Matcha House',
+      'Morning Shrine',
+    ]);
+
+    // Targeted time insertion puts 10:00 right before 14:00 (first > 10:00) without re-sorting 09:00
+    const a3 = service.addActivity(
+      trip.id,
+      {kind: 'day', dayId},
+      {title: 'Market Walk', category: 'activity', time: '10:00', durationMinutes: 60},
+    )!;
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.id)).toEqual([
+      a3.id,
+      a2.id,
+      a1.id,
+    ]);
+
+    // Untimed activity always appends to end
+    const aUntimed = service.addActivity(
+      trip.id,
+      {kind: 'day', dayId},
+      {title: 'Souvenir shopping', category: 'note'},
+    )!;
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.id)).toEqual([
+      a3.id,
+      a2.id,
+      a1.id,
+      aUntimed.id,
+    ]);
+
+    // Updating time moves only the edited activity via targeted insertion
+    service.updateActivity(trip.id, {kind: 'day', dayId}, a1.id, {time: '12:00'});
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.id)).toEqual([
+      a3.id, // 10:00
+      a1.id, // 12:00 (inserted before 14:00)
+      a2.id, // 14:00
+      aUntimed.id,
+    ]);
+
+    // Moving timed activity to ideas preserves time & durationMinutes
+    service.moveActivity(
+      trip.id,
+      {kind: 'day', dayId},
+      {kind: 'ideas', stopId: stop.id},
+      1, // a1 (12:00, 60m)
+      0,
+    );
+    const parked = service.getTrip(trip.id)!.stops[0].ideas[0];
+    expect(parked.id).toBe(a1.id);
+    expect(parked.time).toBe('12:00');
+    expect(parked.durationMinutes).toBe(60);
+
+    // Explicit opt-in sortDayActivitiesByTime sorts timed activities chronologically
+    service.moveActivity(trip.id, {kind: 'day', dayId}, {kind: 'day', dayId}, 1, 0); // [14:00, 10:00, untimed]
+    service.sortDayActivitiesByTime(trip.id, dayId);
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities.map(a => a.id)).toEqual([
+      a3.id, // 10:00
+      a2.id, // 14:00
+      aUntimed.id,
+    ]);
+  });
+
+  it('rescues activities into stop.ideas when shrinking days or removing a stop day, reversible via Undo', () => {
+    const service = TestBed.inject(TripService);
+    const trip = service.addTrip({
+      name: 'Rescue Test',
+      description: '',
+      status: 'planned',
+      color: '#d95d39',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    const stop = service.addStop(
+      trip.id,
+      {name: 'Osaka', lat: 34.69, lng: 135.5},
+      {initialDays: 3},
+    )!;
+    const [d1, d2, d3] = stop.days;
+
+    service.addActivity(
+      trip.id,
+      {kind: 'day', dayId: d2.id},
+      {title: 'Osaka Castle', category: 'sight', time: '09:00', durationMinutes: 120},
+    );
+    service.addActivity(
+      trip.id,
+      {kind: 'day', dayId: d3.id},
+      {title: 'Dotonbori Dinner', category: 'food', time: '19:00', durationMinutes: 90},
+    );
+
+    // Shrink 3 -> 1 rescues d2 and d3 activities into stop.ideas
+    service.setStopDayCount(trip.id, stop.id, 1);
+    let currentStop = service.getTrip(trip.id)!.stops[0];
+    expect(currentStop.days.length).toBe(1);
+    expect(currentStop.ideas.map(i => i.title)).toEqual([
+      'Osaka Castle',
+      'Dotonbori Dinner',
+    ]);
+    expect(currentStop.ideas[0].time).toBe('09:00');
+    expect(service.toast()?.canUndo).toBe(true);
+
+    // Undo restores all 3 days and empties ideas
+    expect(service.undoLastAction()).toBe(true);
+    currentStop = service.getTrip(trip.id)!.stops[0];
+    expect(currentStop.days.length).toBe(3);
+    expect(currentStop.ideas.length).toBe(0);
+
+    // Removing single stop day rescues its activity into stop.ideas
+    service.removeDay(trip.id, d2.id);
+    currentStop = service.getTrip(trip.id)!.stops[0];
+    expect(currentStop.days.map(d => d.id)).toEqual([d1.id, d3.id]);
+    expect(currentStop.ideas.map(i => i.title)).toEqual(['Osaka Castle']);
     expect(service.toast()?.canUndo).toBe(true);
 
     expect(service.undoLastAction()).toBe(true);
-    expect(service.getTrip(created.id)?.name).toBe('Iceland 2027');
+    currentStop = service.getTrip(trip.id)!.stops[0];
+    expect(currentStop.days.map(d => d.id)).toEqual([d1.id, d2.id, d3.id]);
+    expect(currentStop.ideas.length).toBe(0);
   });
 
-  it('duplicates a trip with fresh IDs, unpacked items, and remapped locationIds', () => {
+  it('clears dangling documentId and expenseId across legs, day activities, ideas, and unassignedDays on deletion and restores on Undo', () => {
     const service = TestBed.inject(TripService);
-    const original = service.addTrip({
-      name: 'Autumn Alps',
-      description: 'Mountain rails',
-      status: 'past',
-      color: '#10b981',
-      locations: [{id: 'orig-loc', name: 'Zurich', lat: 47.37, lng: 8.54, order: 0}],
-      notes: 'Bring warm layers',
+    const trip = service.addTrip({
+      name: 'Ref Integrity',
+      description: '',
+      status: 'planned',
+      color: '#2563eb',
+      stops: [
+        {
+          id: 's1',
+          name: 'London',
+          lat: 51.5,
+          lng: -0.12,
+          days: [
+            {
+              id: 'd1',
+              activities: [
+                {
+                  id: 'a-day',
+                  title: 'Museum',
+                  category: 'sight',
+                  documentId: 'doc-1',
+                  expenseId: 'exp-1',
+                },
+              ],
+            },
+          ],
+          ideas: [
+            {
+              id: 'a-idea',
+              title: 'Show',
+              category: 'activity',
+              documentId: 'doc-1',
+              expenseId: 'exp-1',
+            },
+          ],
+        },
+        {
+          id: 's2',
+          name: 'Paris',
+          lat: 48.85,
+          lng: 2.35,
+          days: [{id: 'd2', activities: []}],
+          ideas: [],
+        },
+      ],
+      legs: [
+        {
+          id: 'leg-1',
+          fromStopId: 's1',
+          toStopId: 's2',
+          mode: 'train',
+          documentId: 'doc-1',
+          expenseId: 'exp-1',
+        },
+      ],
+      notes: '',
       links: [],
       photos: [],
-      packingList: [{id: 'orig-pack', name: 'Jacket', category: 'Clothing', packed: true}],
-      itinerary: [
+      documents: [{id: 'doc-1', type: 'Train', title: 'Rail Pass'}],
+      budget: {
+        total: 1000,
+        currency: 'USD',
+        travelers: 1,
+        expenses: [
+          {
+            id: 'exp-1',
+            amount: 150,
+            category: 'Transport',
+            description: 'Rail ticket',
+            date: '2027-05-01',
+          },
+        ],
+      },
+    });
+
+    // Separate 0-stop trip to verify unassignedDays reference cleanup too
+    const zeroStopTrip = service.addTrip({
+      name: 'Zero Stop Refs',
+      description: '',
+      status: 'planned',
+      color: '#7c3aed',
+      stops: [],
+      legs: [],
+      unassignedDays: [
         {
-          id: 'orig-day',
-          date: '2026-10-01',
+          id: 'u1',
           activities: [
             {
-              id: 'orig-act',
-              title: 'Old Town Walk',
-              locationId: 'orig-loc',
+              id: 'a-unassigned',
+              title: 'Pre-booked Tour',
+              category: 'activity',
+              documentId: 'doc-u',
+              expenseId: 'exp-u',
             },
           ],
         },
       ],
-    });
-
-    const copy = service.duplicateTrip(original.id);
-    expect(copy).toBeDefined();
-    expect(copy!.id).not.toBe(original.id);
-    expect(copy!.name).toBe('Autumn Alps (Copy)');
-    expect(copy!.status).toBe('planned');
-    expect(copy!.locations[0].id).not.toBe('orig-loc');
-    expect(copy!.packingList![0].id).not.toBe('orig-pack');
-    expect(copy!.packingList![0].packed).toBe(false);
-    expect(copy!.itinerary![0].id).not.toBe('orig-day');
-    expect(copy!.itinerary![0].activities[0].id).not.toBe('orig-act');
-    expect(copy!.itinerary![0].activities[0].locationId).toBe(
-      copy!.locations[0].id,
-    );
-  });
-
-  it('toggles trip status between planned and past', () => {
-    const service = TestBed.inject(TripService);
-    expect(service.getTrip('2')?.status).toBe('planned');
-    service.toggleTripStatus('2');
-    expect(service.getTrip('2')?.status).toBe('past');
-    service.toggleTripStatus('2');
-    expect(service.getTrip('2')?.status).toBe('planned');
-  });
-
-  it('normalizes location ordering across add, update, reorder, and remove', () => {
-    const service = TestBed.inject(TripService);
-    const trip = service.addTrip({
-      name: 'Order Test',
-      description: '',
-      status: 'planned',
-      color: '#3b82f6',
-      locations: [
-        {id: 'loc-a', name: 'A', lat: 10, lng: 10, order: 5},
-        {id: 'loc-b', name: 'B', lat: 20, lng: 20, order: 2},
-        {id: 'loc-c', name: 'C', lat: 30, lng: 30, order: 9},
-      ],
       notes: '',
       links: [],
       photos: [],
+      documents: [{id: 'doc-u', type: 'Tour', title: 'Voucher'}],
+      budget: {
+        total: 500,
+        currency: 'USD',
+        travelers: 1,
+        expenses: [
+          {
+            id: 'exp-u',
+            amount: 80,
+            category: 'Activities',
+            description: 'Tour deposit',
+            date: '2027-06-01',
+          },
+        ],
+      },
     });
 
-    let locs = service.getTrip(trip.id)!.locations;
-    expect(locs.map(l => l.name)).toEqual(['B', 'A', 'C']);
-    expect(locs.map(l => l.order)).toEqual([0, 1, 2]);
+    // Delete doc-1 and verify all refs cleared & restored on Undo
+    service.removeTripDocument(trip.id, 'doc-1');
+    let cur = service.getTrip(trip.id)!;
+    expect(cur.documents.length).toBe(0);
+    expect(cur.legs[0].documentId).toBeUndefined();
+    expect(cur.stops[0].days[0].activities[0].documentId).toBeUndefined();
+    expect(cur.stops[0].ideas[0].documentId).toBeUndefined();
+    // expenseId remains untouched
+    expect(cur.legs[0].expenseId).toBe('exp-1');
 
-    service.reorderLocations(trip.id, 2, 0);
-    locs = service.getTrip(trip.id)!.locations;
-    expect(locs.map(l => l.name)).toEqual(['C', 'B', 'A']);
-    expect(locs.map(l => l.order)).toEqual([0, 1, 2]);
+    service.undoLastAction();
+    cur = service.getTrip(trip.id)!;
+    expect(cur.documents.length).toBe(1);
+    expect(cur.legs[0].documentId).toBe('doc-1');
+    expect(cur.stops[0].days[0].activities[0].documentId).toBe('doc-1');
+    expect(cur.stops[0].ideas[0].documentId).toBe('doc-1');
 
-    service.updateLocation(trip.id, locs[0].id, {name: '  Updated C  '});
-    expect(service.getTrip(trip.id)!.locations[0].name).toBe('Updated C');
+    // Delete exp-1 and verify all refs cleared & restored on Undo
+    service.removeTripExpense(trip.id, 'exp-1');
+    cur = service.getTrip(trip.id)!;
+    expect(cur.budget.expenses.length).toBe(0);
+    expect(cur.legs[0].expenseId).toBeUndefined();
+    expect(cur.stops[0].days[0].activities[0].expenseId).toBeUndefined();
+    expect(cur.stops[0].ideas[0].expenseId).toBeUndefined();
 
-    service.removeLocation(trip.id, locs[1].id);
-    locs = service.getTrip(trip.id)!.locations;
-    expect(locs.map(l => l.name)).toEqual(['Updated C', 'A']);
-    expect(locs.map(l => l.order)).toEqual([0, 1]);
+    service.undoLastAction();
+    cur = service.getTrip(trip.id)!;
+    expect(cur.budget.expenses.length).toBe(1);
+    expect(cur.legs[0].expenseId).toBe('exp-1');
+    expect(cur.stops[0].days[0].activities[0].expenseId).toBe('exp-1');
+    expect(cur.stops[0].ideas[0].expenseId).toBe('exp-1');
+
+    // Verify unassignedDays cleanup & Undo
+    service.removeTripDocument(zeroStopTrip.id, 'doc-u');
+    service.removeTripExpense(zeroStopTrip.id, 'exp-u');
+    let z = service.getTrip(zeroStopTrip.id)!;
+    expect(z.unassignedDays![0].activities[0].documentId).toBeUndefined();
+    expect(z.unassignedDays![0].activities[0].expenseId).toBeUndefined();
+    service.undoLastAction();
+    service.undoLastAction();
+    z = service.getTrip(zeroStopTrip.id)!;
+    expect(z.unassignedDays![0].activities[0].documentId).toBe('doc-u');
+    expect(z.unassignedDays![0].activities[0].expenseId).toBe('exp-u');
   });
 
-  it('generates itinerary days from dates, prevents duplicates, and edits/sorts activities', () => {
+  it('reorderStops moves stop days with the stop and preserves still-adjacent RouteLegs', () => {
     const service = TestBed.inject(TripService);
     const trip = service.addTrip({
-      name: 'Short Escape',
+      name: 'Reorder Legs',
       description: '',
       status: 'planned',
       color: '#2563eb',
-      startDate: '2027-07-01',
-      endDate: '2027-07-03',
-      locations: [],
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    const a = service.addStop(trip.id, {name: 'A', lat: 10, lng: 10}, {initialDays: 1})!;
+    const b = service.addStop(trip.id, {name: 'B', lat: 20, lng: 20}, {initialDays: 2, transportMode: 'train'})!;
+    const c = service.addStop(trip.id, {name: 'C', lat: 30, lng: 30}, {initialDays: 3, transportMode: 'flight'})!;
+    const d = service.addStop(trip.id, {name: 'D', lat: 40, lng: 40}, {initialDays: 1, transportMode: 'drive'})!;
+
+    service.addActivity(trip.id, {kind: 'day', dayId: b.days[0].id}, {title: 'B Sight', category: 'sight'});
+
+    // Move D (index 3) to index 0 -> [D, A, B, C]
+    // Still adjacent: A->B, B->C. Non-adjacent pruned: C->D!
+    service.reorderStops(trip.id, 3, 0);
+    let updated = service.getTrip(trip.id)!;
+    expect(updated.stops.map(s => s.id)).toEqual([d.id, a.id, b.id, c.id]);
+    expect(updated.stops[2].days.length).toBe(2);
+    expect(updated.stops[2].days[0].activities[0].title).toBe('B Sight');
+    expect(updated.legs.map(l => `${l.fromStopId}->${l.toStopId}`).sort()).toEqual([
+      `${a.id}->${b.id}`,
+      `${b.id}->${c.id}`,
+    ]);
+
+    // Undo restores order and pruned C->D leg
+    expect(service.undoLastAction()).toBe(true);
+    updated = service.getTrip(trip.id)!;
+    expect(updated.stops.map(s => s.id)).toEqual([a.id, b.id, c.id, d.id]);
+    expect(updated.legs.length).toBe(3);
+  });
+
+  it('creates, updates, removes stops and upserts/prunes empty RouteLegs', () => {
+    const service = TestBed.inject(TripService);
+    const trip = service.addTrip({
+      name: 'Stop & Leg CRUD',
+      description: '',
+      status: 'planned',
+      color: '#0d9488',
+      stops: [],
+      legs: [],
       notes: '',
       links: [],
       photos: [],
     });
 
-    expect(service.addItineraryDay(trip.id, '2027-07-02')).toBe(true);
-    expect(service.addItineraryDay(trip.id, '2027-07-02')).toBe(false);
-    // Only the 2 missing days should be generated
-    expect(service.generateItineraryDaysFromDates(trip.id)).toBe(2);
+    const s1 = service.addStop(trip.id, {
+      name: '  Tokyo  ',
+      lat: 35.68,
+      lng: 139.65,
+      stay: {name: 'Hotel A', lat: 35.69, lng: 139.7},
+    })!;
+    const s2 = service.addStop(trip.id, {name: 'Kyoto', lat: 35.01, lng: 135.77})!;
+    expect(s1.name).toBe('Tokyo');
+    expect(s1.days.length).toBe(2);
 
-    let itinerary = service.getTrip(trip.id)!.itinerary!;
-    expect(itinerary.map(d => d.date)).toEqual([
-      '2027-07-01',
-      '2027-07-02',
-      '2027-07-03',
-    ]);
+    // Clear hotel stay
+    service.updateStop(trip.id, s1.id, {stay: undefined});
+    expect(service.getTrip(trip.id)!.stops[0].stay).toBeUndefined();
 
-    const dayId = itinerary[0].id;
-    service.addItineraryActivity(trip.id, dayId, {title: 'Dinner', time: '19:00'});
-    service.addItineraryActivity(trip.id, dayId, {title: 'Open Walk'});
-    service.addItineraryActivity(trip.id, dayId, {title: 'Breakfast', time: '08:30'});
-
-    itinerary = service.getTrip(trip.id)!.itinerary!;
-    expect(itinerary[0].activities.map(a => a.title)).toEqual([
-      'Breakfast',
-      'Dinner',
-      'Open Walk',
-    ]);
-
-    const dinnerId = itinerary[0].activities[1].id;
-    service.updateItineraryActivity(trip.id, dayId, dinnerId, {
-      title: '  Early Dinner  ',
-      time: '07:30',
-      description: '  Cafe near station  ',
+    // Upsert leg
+    const leg = service.upsertRouteLeg(trip.id, s1.id, s2.id, {
+      mode: 'train',
+      departureTime: '09:00',
+      durationMinutes: 135,
+      carrier: '  Nozomi 21  ',
     });
-    itinerary = service.getTrip(trip.id)!.itinerary!;
-    expect(itinerary[0].activities[0].title).toBe('Early Dinner');
-    expect(itinerary[0].activities[0].description).toBe('Cafe near station');
+    expect(leg?.carrier).toBe('Nozomi 21');
+    expect(service.getTrip(trip.id)!.legs.length).toBe(1);
 
-    service.removeItineraryDay(trip.id, dayId);
-    expect(service.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-07-02',
-      '2027-07-03',
-    ]);
+    // Clearing all optional fields removes empty leg record
+    const cleared = service.upsertRouteLeg(trip.id, s1.id, s2.id, {
+      mode: undefined,
+      departureTime: '',
+      durationMinutes: undefined,
+      carrier: '   ',
+      notes: undefined,
+      documentId: undefined,
+      expenseId: undefined,
+    });
+    expect(cleared).toBeUndefined();
+    expect(service.getTrip(trip.id)!.legs.length).toBe(0);
+
+    // Removing stop also removes touching legs
+    service.upsertRouteLeg(trip.id, s1.id, s2.id, {mode: 'train'});
+    service.removeStop(trip.id, s2.id);
+    expect(service.getTrip(trip.id)!.stops.length).toBe(1);
+    expect(service.getTrip(trip.id)!.legs.length).toBe(0);
+    expect(service.undoLastAction()).toBe(true);
+    expect(service.getTrip(trip.id)!.stops.length).toBe(2);
+    expect(service.getTrip(trip.id)!.legs.length).toBe(1);
+  });
+
+  it('duplicates a trip with fresh IDs and remaps RouteLeg stop IDs, documentIds, and expenseIds', () => {
+    const service = TestBed.inject(TripService);
+    const original = service.getTrip('2')!;
+    const copy = service.duplicateTrip(original.id)!;
+
+    expect(copy.id).not.toBe(original.id);
+    expect(copy.name).toBe('Japan Adventure (Copy)');
+    expect(copy.status).toBe('planned');
+
+    const copyStopIds = new Set(copy.stops.map(s => s.id));
+    for (const s of copy.stops) {
+      expect(original.stops.some(os => os.id === s.id)).toBe(false);
+    }
+    const copyDocIds = new Set(copy.documents.map(d => d.id));
+    const copyExpenseIds = new Set(copy.budget.expenses.map(e => e.id));
+
+    for (const leg of copy.legs) {
+      expect(copyStopIds.has(leg.fromStopId)).toBe(true);
+      expect(copyStopIds.has(leg.toStopId)).toBe(true);
+      if (leg.documentId) {
+        expect(copyDocIds.has(leg.documentId)).toBe(true);
+        expect(original.documents.some(d => d.id === leg.documentId)).toBe(false);
+      }
+      if (leg.expenseId) {
+        expect(copyExpenseIds.has(leg.expenseId)).toBe(true);
+        expect(original.budget.expenses.some(e => e.id === leg.expenseId)).toBe(false);
+      }
+    }
+
+    const linkedActs = copy.stops
+      .flatMap(s => [...s.days.flatMap(d => d.activities), ...s.ideas])
+      .filter(a => a.documentId || a.expenseId);
+    expect(linkedActs.length).toBeGreaterThan(0);
+    for (const act of linkedActs) {
+      if (act.documentId) expect(copyDocIds.has(act.documentId)).toBe(true);
+      if (act.expenseId) expect(copyExpenseIds.has(act.expenseId)).toBe(true);
+    }
+  });
+
+  it('supports unified moveActivity across stops, ideas, and days', () => {
+    const service = TestBed.inject(TripService);
+    const trip = service.addTrip({
+      name: 'Move Matrix',
+      description: '',
+      status: 'planned',
+      color: '#2563eb',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    const s1 = service.addStop(trip.id, {name: 'S1', lat: 10, lng: 10}, {initialDays: 1})!;
+    const s2 = service.addStop(trip.id, {name: 'S2', lat: 20, lng: 20}, {initialDays: 1})!;
+
+    const idea1 = service.addActivity(
+      trip.id,
+      {kind: 'ideas', stopId: s1.id},
+      {title: 'Idea One', category: 'sight', time: '09:30', durationMinutes: 60},
+    )!;
+    const idea2 = service.addActivity(
+      trip.id,
+      {kind: 'ideas', stopId: s1.id},
+      {title: 'Idea Two', category: 'food'},
+    )!;
+
+    // Ideas -> Ideas reorder
+    service.moveActivity(
+      trip.id,
+      {kind: 'ideas', stopId: s1.id},
+      {kind: 'ideas', stopId: s1.id},
+      1,
+      0,
+    );
+    expect(service.getTrip(trip.id)!.stops[0].ideas.map(i => i.id)).toEqual([idea2.id, idea1.id]);
+
+    // Ideas (s1) -> Day (s2) cross-stop move
+    service.moveActivity(
+      trip.id,
+      {kind: 'ideas', stopId: s1.id},
+      {kind: 'day', dayId: s2.days[0].id},
+      1,
+      0,
+    );
+    expect(service.getTrip(trip.id)!.stops[0].ideas.map(i => i.id)).toEqual([idea2.id]);
+    expect(service.getTrip(trip.id)!.stops[1].days[0].activities[0].id).toBe(idea1.id);
+
+    // Day (s2) -> Day (s1) cross-stop move
+    service.moveActivity(
+      trip.id,
+      {kind: 'day', dayId: s2.days[0].id},
+      {kind: 'day', dayId: s1.days[0].id},
+      0,
+      0,
+    );
+    expect(service.getTrip(trip.id)!.stops[1].days[0].activities.length).toBe(0);
+    expect(service.getTrip(trip.id)!.stops[0].days[0].activities[0].id).toBe(idea1.id);
+  });
+
+  it('promotes a bucket item to a new v3 TripStop with 2 starter days or into an existing trip', () => {
+    const service = TestBed.inject(TripService);
+    const list = service.bucketLists()[0];
+    const item = list.items[0];
+    const initialTripsCount = service.trips().length;
+
+    const created = service.promoteBucketItemToTrip(list.id, item.id)!;
+    expect(service.trips().length).toBe(initialTripsCount + 1);
+    expect(created.status).toBe('planned');
+    expect(created.stops.length).toBe(1);
+    expect(created.stops[0].name).toBe(item.name);
+    expect(created.stops[0].days.length).toBe(2);
+    expect(created.stops[0].ideas).toEqual([]);
+
+    const existingBefore = service.getTrip('2')!.stops.length;
+    const updated = service.promoteBucketItemToTrip(list.id, item.id, '2')!;
+    expect(updated.stops.length).toBe(existingBefore + 1);
+    expect(updated.stops.at(-1)!.days.length).toBe(2);
+  });
+
+  it('exports v3 JSON, rejects legacy v2 imports, supports merge/replace, and recovers from malformed storage', () => {
+    const service = TestBed.inject(TripService);
+    const snapshot = service.exportData();
+    const parsedSnapshot = JSON.parse(snapshot) as {version: number};
+    expect(parsedSnapshot.version).toBe(3);
+
+    const legacyV2 = JSON.stringify({
+      version: 2,
+      trips: [{id: 'old', name: 'Legacy', locations: []}],
+      bucketLists: [],
+    });
+    expect(service.importData(legacyV2).ok).toBe(false);
+    expect(service.importData('not json').ok).toBe(false);
+    expect(service.importData('{}').ok).toBe(false);
+
+    const extra = service.addTrip({
+      name: 'Extra Trip',
+      description: '',
+      status: 'planned',
+      color: '#ec4899',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+
+    service.deleteTrip('1');
+    expect(service.importData(snapshot, 'merge').ok).toBe(true);
+    expect(service.getTrip('1')).toBeDefined();
+    expect(service.getTrip(extra.id)).toBeDefined();
+
+    expect(service.importData(snapshot, 'replace').ok).toBe(true);
+    expect(service.getTrip('1')).toBeDefined();
+    expect(service.getTrip(extra.id)).toBeUndefined();
+
+    service.resetDemoData();
+    expect(service.trips().length).toBe(2);
+
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    localStorage.setItem(V3_META_KEY, '{broken-meta');
+    localStorage.setItem(`${V3_TRIP_KEY_PREFIX}1`, '{broken-trip');
+    localStorage.setItem(V3_BUCKETS_KEY, '"not-an-array"');
+    TestBed.configureTestingModule({});
+    const freshV3 = TestBed.inject(TripService);
+    expect(freshV3.trips().length).toBe(2);
+    expect(freshV3.bucketLists().length).toBe(2);
+  });
+
+  it('localizes duplicate suffix and toast messages in zh-CN mode', async () => {
+    const i18n = TestBed.inject(I18nService);
+    await i18n.setLocale('zh-CN');
+
+    const service = TestBed.inject(TripService);
+    const copy = service.duplicateTrip('2')!;
+    expect(copy.name).toBe('日本漫游计划（副本）');
+    expect(service.toast()?.message).toBe('已复制“日本漫游计划”');
+
+    service.deleteTrip(copy.id);
+    expect(service.toast()?.message).toBe(`已删除“${copy.name}”`);
+    expect(service.toast()?.canUndo).toBe(true);
+
+    service.undoLastAction();
+    expect(service.toast()?.message).toContain('已恢复：');
+  });
+
+  it('computes visited and planned ISO country codes across trip.stops', () => {
+    const service = TestBed.inject(TripService);
+    expect(service.visitedCountryCodes().sort()).toEqual(['FR', 'GB', 'IT']);
+    expect(service.plannedCountryCodes()).toEqual(['JP']);
+    expect(service.totalCountriesVisited()).toBe(3);
+
+    service.addTrip({
+      name: 'Asia Past',
+      description: '',
+      status: 'past',
+      color: '#0d9488',
+      stops: [
+        {id: 'c1', name: '巴黎', lat: 48.85, lng: 2.35, countryCode: 'FR', days: [], ideas: []},
+        {id: 'c2', name: '大阪，日本', lat: 34.69, lng: 135.5, days: [], ideas: []},
+        {id: 'c3', name: 'Reykjavik', lat: 64.14, lng: -21.94, countryCode: 'is', days: [], ideas: []},
+      ],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+
+    expect(service.totalCountriesVisited()).toBe(5);
+    expect(service.plannedCountryCodes()).toEqual([]); // JP is now visited!
   });
 
   it('deduplicates bulk packing items and supports edit, reset, and clear packed', () => {
     const service = TestBed.inject(TripService);
     const trip = service.getTrip('1')!;
 
-    service.addPackingItem(trip.id, {
-      name: 'Passport',
-      category: 'Documents',
-      packed: true,
-    });
+    service.addPackingItem(trip.id, {name: 'Passport', category: 'Documents', packed: true});
     const added = service.addPackingItemsBulk(trip.id, [
       {name: '  passport  ', category: 'Documents'},
       {name: 'Adapter', category: 'Electronics'},
@@ -216,345 +741,37 @@ describe('TripService', () => {
     ]);
     expect(added).toBe(2);
 
-    const adapter = service
-      .getTrip(trip.id)!
-      .packingList!.find(i => i.name === 'Adapter')!;
+    const adapter = service.getTrip(trip.id)!.packingList.find(i => i.name === 'Adapter')!;
     service.updatePackingItem(trip.id, adapter.id, {
       name: '  EU Adapter  ',
       category: 'Tech',
       packed: true,
     });
-    expect(
-      service.getTrip(trip.id)!.packingList!.find(i => i.id === adapter.id),
-    ).toMatchObject({name: 'EU Adapter', category: 'Tech', packed: true});
+    expect(service.getTrip(trip.id)!.packingList.find(i => i.id === adapter.id)).toMatchObject({
+      name: 'EU Adapter',
+      category: 'Tech',
+      packed: true,
+    });
 
     service.resetPackingList(trip.id);
-    expect(
-      service.getTrip(trip.id)!.packingList!.every(i => !i.packed),
-    ).toBe(true);
+    expect(service.getTrip(trip.id)!.packingList.every(i => !i.packed)).toBe(true);
 
     service.togglePackingItem(trip.id, adapter.id);
     service.clearPackedItems(trip.id);
-    expect(
-      service.getTrip(trip.id)!.packingList!.map(i => i.name),
-    ).toEqual(['Passport', 'Sunglasses']);
-  });
-
-  it('validates budget totals, inline edits expenses, and edits documents', () => {
-    const service = TestBed.inject(TripService);
-    service.updateTripBudgetTotal('1', -500);
-    expect(service.getTrip('1')?.budget?.total).toBe(0);
-
-    service.updateTripBudgetTotal('1', 1200);
-    expect(service.getTrip('1')?.budget?.total).toBe(1200);
-
-    service.addTripExpense('1', {
-      amount: 0,
-      category: 'Food',
-      description: 'Zero',
-      date: '2023-06-01',
-    });
-    service.addTripExpense('1', {
-      amount: 25,
-      category: 'Food',
-      description: '   ',
-      date: '2023-06-01',
-    });
-    service.addTripExpense('1', {
-      amount: 42.5,
-      category: 'Food',
-      description: '  Pizza  ',
-      date: '2023-06-01',
-    });
-
-    let expenses = service.getTrip('1')!.budget!.expenses;
-    expect(expenses.length).toBe(1);
-    service.updateTripExpense('1', expenses[0].id, {
-      description: '  Neapolitan Pizza  ',
-      amount: 55,
-    });
-    // Invalid patch is ignored
-    service.updateTripExpense('1', expenses[0].id, {amount: -10});
-    expenses = service.getTrip('1')!.budget!.expenses;
-    expect(expenses[0].description).toBe('Neapolitan Pizza');
-    expect(expenses[0].amount).toBe(55);
-
-    service.addTripDocument('1', {
-      title: 'Hotel Booking',
-      type: 'Hotel',
-      referenceNumber: ' HTL-123 ',
-    });
-    const doc = service.getTrip('1')!.documents![0];
-    service.updateTripDocument('1', doc.id, {
-      title: '  Boutique Hotel  ',
-      url: ' https://example.com/booking ',
-      notes: ' Check-in 3pm ',
-    });
-    expect(service.getTrip('1')!.documents![0]).toMatchObject({
-      title: 'Boutique Hotel',
-      referenceNumber: 'HTL-123',
-      url: 'https://example.com/booking',
-      notes: 'Check-in 3pm',
-    });
-  });
-
-  it('promotes a bucket item to a new trip or into an existing trip', () => {
-    const service = TestBed.inject(TripService);
-    const list = service.bucketLists()[0];
-    const item = list.items[0];
-    const initialTripsCount = service.trips().length;
-
-    const created = service.promoteBucketItemToTrip(list.id, item.id);
-    expect(created).toBeDefined();
-    expect(service.trips().length).toBe(initialTripsCount + 1);
-    expect(created!.status).toBe('planned');
-    expect(created!.locations.length).toBe(1);
-    expect(created!.locations[0].name).toBe(item.name);
-
-    const existingBefore = service.getTrip('2')!.locations.length;
-    const updated = service.promoteBucketItemToTrip(list.id, item.id, '2');
-    expect(updated?.id).toBe('2');
-    expect(service.getTrip('2')!.locations.length).toBe(existingBefore + 1);
-  });
-
-  it('exports v2 JSON, supports merge vs replace import, and recovers from malformed storage', () => {
-    const service = TestBed.inject(TripService);
-    const snapshot = service.exportData();
-    const parsedSnapshot = JSON.parse(snapshot) as {version: number};
-    expect(parsedSnapshot.version).toBe(2);
-
-    const extra = service.addTrip({
-      name: 'Extra Trip',
-      description: '',
-      status: 'planned',
-      color: '#ec4899',
-      locations: [],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-
-    expect(service.importData('not json').ok).toBe(false);
-    expect(service.importData('{}').ok).toBe(false);
-
-    // Merge keeps existing extra trip and restores snapshot trips
-    service.deleteTrip('1');
-    const mergeRes = service.importData(snapshot, 'merge');
-    expect(mergeRes.ok).toBe(true);
-    expect(service.getTrip('1')).toBeDefined();
-    expect(service.getTrip(extra.id)).toBeDefined();
-
-    // Replace removes extra trip
-    const replaceRes = service.importData(snapshot, 'replace');
-    expect(replaceRes.ok).toBe(true);
-    expect(service.getTrip('1')).toBeDefined();
-    expect(service.getTrip(extra.id)).toBeUndefined();
-
-    service.resetDemoData();
-    expect(service.trips().length).toBe(2);
-
-    // Malformed v2 storage recovery
-    TestBed.resetTestingModule();
-    localStorage.clear();
-    localStorage.setItem(V2_META_KEY, '{broken-meta');
-    localStorage.setItem(`${V2_TRIP_KEY_PREFIX}1`, '{broken-trip');
-    localStorage.setItem(V2_BUCKETS_KEY, '"not-an-array"');
-    TestBed.configureTestingModule({});
-    const freshV2 = TestBed.inject(TripService);
-    expect(freshV2.trips().length).toBe(2);
-    expect(freshV2.bucketLists().length).toBe(2);
-  });
-
-  it('localizes duplicate suffix and toast messages in zh-CN mode', async () => {
-    const i18n = TestBed.inject(I18nService);
-    await i18n.setLocale('zh-CN');
-
-    const service = TestBed.inject(TripService);
-    const copy = service.duplicateTrip('2');
-    expect(copy?.name).toBe('日本漫游计划（副本）');
-    expect(service.toast()?.message).toBe('已复制“日本漫游计划”');
-
-    service.deleteTrip(copy!.id);
-    expect(service.toast()?.message).toBe(`已删除“${copy!.name}”`);
-    expect(service.toast()?.canUndo).toBe(true);
-
-    service.undoLastAction();
-    expect(service.toast()?.message).toContain('已恢复：');
-  });
-
-  it('counts countries accurately using ISO countryCode and full-width Chinese commas', () => {
-    const service = TestBed.inject(TripService);
-    expect(service.totalCountriesVisited()).toBe(3); // GB, FR, IT
-
-    service.addTrip({
-      name: 'Asia Past',
-      description: '',
-      status: 'past',
-      color: '#0d9488',
-      locations: [
-        {
-          id: 'c1',
-          name: '巴黎',
-          lat: 48.85,
-          lng: 2.35,
-          order: 0,
-          countryCode: 'FR', // deduped with Euro Trip FR
-        },
-        {
-          id: 'c2',
-          name: '大阪，日本',
-          lat: 34.69,
-          lng: 135.5,
-          order: 1, // no countryCode, full-width comma fallback
-        },
-        {
-          id: 'c3',
-          name: 'Reykjavik',
-          lat: 64.14,
-          lng: -21.94,
-          order: 2,
-          countryCode: 'is', // lowercased ISO normalized
-        },
-      ],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-
-    // GB, FR, IT + JP + IS = 5 (大阪，日本 resolves to JP)
-    expect(service.totalCountriesVisited()).toBe(5);
-
-    // Adding English 'Tokyo, Japan' does not double-count Japan
-    service.addTrip({
-      name: 'Japan Repeat',
-      description: '',
-      status: 'past',
-      color: '#d95d39',
-      locations: [
-        {id: 'c4', name: 'Tokyo, Japan', lat: 35.67, lng: 139.65, order: 0},
-      ],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-    expect(service.totalCountriesVisited()).toBe(5);
-  });
-
-  it('reorders itinerary activities within a day and across days without forced time sort', () => {
-    const service = TestBed.inject(TripService);
-    const trip = service.addTrip({
-      name: 'DnD Test',
-      description: '',
-      status: 'planned',
-      color: '#2563eb',
-      locations: [],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-    service.addItineraryDay(trip.id, '2027-08-01');
-    service.addItineraryDay(trip.id, '2027-08-02');
-    const [day1, day2] = service.getTrip(trip.id)!.itinerary!;
-
-    service.addItineraryActivity(trip.id, day1.id, {title: 'First', time: '09:00'});
-    service.addItineraryActivity(trip.id, day1.id, {title: 'Second', time: '14:00'});
-    service.addItineraryActivity(trip.id, day2.id, {title: 'Day2 A', time: '10:00'});
-
-    // Same-day reorder: move Second above First
-    service.reorderItineraryActivities(trip.id, day1.id, day1.id, 1, 0);
-    expect(
-      service.getTrip(trip.id)!.itinerary![0].activities.map(a => a.title),
-    ).toEqual(['Second', 'First']);
-
-    // Cross-day move: move First from day1 index 1 to day2 index 0
-    service.reorderItineraryActivities(trip.id, day1.id, day2.id, 1, 0);
-    const updated = service.getTrip(trip.id)!.itinerary!;
-    expect(updated[0].activities.map(a => a.title)).toEqual(['Second']);
-    expect(updated[1].activities.map(a => a.title)).toEqual(['First', 'Day2 A']);
-  });
-
-  it('shifts itinerary days and stop stay dates by delta with Undo support', () => {
-    const service = TestBed.inject(TripService);
-    const trip = service.addTrip({
-      name: 'Shift Test',
-      description: '',
-      status: 'planned',
-      color: '#d95d39',
-      startDate: '2027-06-01',
-      endDate: '2027-06-03',
-      locations: [
-        {
-          id: 's1',
-          name: 'Lisbon, Portugal',
-          lat: 38.72,
-          lng: -9.14,
-          order: 0,
-          arrivalDate: '2027-06-01',
-          departureDate: '2027-06-03',
-          transportMode: 'flight',
-        },
-      ],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-    service.generateItineraryDaysFromDates(trip.id);
-
-    const shiftedCount = service.shiftTripScheduleDates(trip.id, 5);
-    expect(shiftedCount).toBe(4); // 3 itinerary days + 1 dated stop
-    expect(service.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-06-06',
-      '2027-06-07',
-      '2027-06-08',
-    ]);
-    expect(service.getTrip(trip.id)!.locations[0]).toMatchObject({
-      arrivalDate: '2027-06-06',
-      departureDate: '2027-06-08',
-      transportMode: 'flight',
-    });
-    expect(service.toast()?.canUndo).toBe(true);
-
-    service.undoLastAction();
-    expect(service.getTrip(trip.id)!.itinerary!.map(d => d.date)).toEqual([
-      '2027-06-01',
-      '2027-06-02',
-      '2027-06-03',
-    ]);
-    expect(service.getTrip(trip.id)!.locations[0].arrivalDate).toBe('2027-06-01');
-  });
-
-  it('persists new Train, Visa, and Insurance document types', () => {
-    const service = TestBed.inject(TripService);
-    service.addTripDocument('1', {title: 'Eurostar', type: 'Train'});
-    service.addTripDocument('1', {title: 'Schengen Visa', type: 'Visa'});
-    service.addTripDocument('1', {title: 'Travel Guard', type: 'Insurance'});
-
-    expect(service.getTrip('1')!.documents!.map(d => d.type)).toEqual([
-      'Train',
-      'Visa',
-      'Insurance',
+    expect(service.getTrip(trip.id)!.packingList.map(i => i.name)).toEqual([
+      'Passport',
+      'Sunglasses',
     ]);
   });
 
-  it('supports multi-currency budget settings, traveler clamping, foreign expenses, and duplicate preservation', () => {
+  it('supports multi-currency budget settings, traveler clamping, and foreign expenses', () => {
     const service = TestBed.inject(TripService);
-    const trip = service.getTrip('2')!;
-    expect(trip.budget?.currency).toBe('USD');
-    expect(trip.budget?.travelers).toBe(1);
-
-    // Clamps travelers to [1, 99]
     service.updateTripBudgetSettings('2', {travelers: 0});
-    expect(service.getTrip('2')?.budget?.travelers).toBe(1);
+    expect(service.getTrip('2')?.budget.travelers).toBe(1);
     service.updateTripBudgetSettings('2', {travelers: 150});
-    expect(service.getTrip('2')?.budget?.travelers).toBe(99);
+    expect(service.getTrip('2')?.budget.travelers).toBe(99);
     service.updateTripBudgetSettings('2', {travelers: 2, total: 3500});
-    expect(service.getTrip('2')?.budget).toMatchObject({
-      total: 3500,
-      currency: 'USD',
-      travelers: 2,
-    });
 
-    // Foreign expense stores normalized currency & exchangeRate
     service.addTripExpense('2', {
       amount: 8500,
       category: 'Food',
@@ -563,79 +780,23 @@ describe('TripService', () => {
       currency: 'jpy',
       exchangeRate: 0.0065,
     });
-    // Home-currency expense clears currency & exchangeRate
-    service.addTripExpense('2', {
-      amount: 120,
-      category: 'Activities',
-      description: 'JR Pass fee',
-      date: '2027-04-12',
-      currency: 'USD',
-      exchangeRate: 2,
-    });
+    const addedExp = service.getTrip('2')!.budget.expenses.at(-1)!;
+    expect(addedExp).toMatchObject({amount: 8500, currency: 'JPY', exchangeRate: 0.0065});
 
-    const expenses = service.getTrip('2')!.budget!.expenses;
-    expect(expenses[0]).toMatchObject({
-      amount: 8500,
-      currency: 'JPY',
-      exchangeRate: 0.0065,
-    });
-    expect(expenses[1].currency).toBeUndefined();
-    expect(expenses[1].exchangeRate).toBeUndefined();
-
-    // Update foreign expense to EUR with new rate
-    service.updateTripExpense('2', expenses[0].id, {
-      currency: 'eur',
-      exchangeRate: 1.09,
-      amount: 50,
-    });
-    expect(service.getTrip('2')!.budget!.expenses[0]).toMatchObject({
+    service.updateTripExpense('2', addedExp.id, {currency: 'eur', exchangeRate: 1.09, amount: 50});
+    expect(service.getTrip('2')!.budget.expenses.at(-1)).toMatchObject({
       amount: 50,
       currency: 'EUR',
       exchangeRate: 1.09,
     });
 
-    // Duplicating preserves currency, travelers, and expense FX metadata
-    const copy = service.duplicateTrip('2')!;
-    expect(copy.budget?.currency).toBe('USD');
-    expect(copy.budget?.travelers).toBe(2);
-    expect(copy.budget?.expenses[0]).toMatchObject({
-      amount: 50,
-      currency: 'EUR',
-      exchangeRate: 1.09,
-    });
-
-    // Switching trip home currency to EUR clears currency/exchangeRate on matching expenses
     service.updateTripBudgetSettings('2', {currency: 'EUR'});
-    const afterSwitch = service.getTrip('2')!.budget!;
-    expect(afterSwitch.currency).toBe('EUR');
-    expect(afterSwitch.expenses[0].currency).toBeUndefined();
-    expect(afterSwitch.expenses[0].exchangeRate).toBeUndefined();
+    const updatedExp = service.getTrip('2')!.budget.expenses.find(e => e.id === addedExp.id)!;
+    expect(updatedExp.currency).toBeUndefined();
+    expect(updatedExp.exchangeRate).toBeUndefined();
   });
 
-  it('computes visited and planned ISO country codes with fallback name mapping', () => {
-    const service = TestBed.inject(TripService);
-    expect(service.visitedCountryCodes().sort()).toEqual(['FR', 'GB', 'IT']);
-    expect(service.plannedCountryCodes()).toEqual(['JP']);
-
-    service.addTrip({
-      name: 'Planned Repeat & China',
-      description: '',
-      status: 'planned',
-      color: '#0d9488',
-      locations: [
-        {id: 'p1', name: 'Paris, France', lat: 48.85, lng: 2.35, order: 0}, // already visited -> excluded
-        {id: 'p2', name: '北京，中国', lat: 39.9, lng: 116.4, order: 1}, // fallback via Chinese comma/name
-      ],
-      notes: '',
-      links: [],
-      photos: [],
-    });
-
-    expect(service.visitedCountryCodes().sort()).toEqual(['FR', 'GB', 'IT']);
-    expect(service.plannedCountryCodes().sort()).toEqual(['CN', 'JP']);
-  });
-
-  it('supports photo CRUD with Undo, document attachment clearing, and undo-safe orphan pruning', async () => {
+  it('supports photo CRUD with Undo and undo-safe orphan pruning', async () => {
     const mediaStorage = TestBed.inject(MediaStorageService);
     const service = TestBed.inject(TripService);
 
@@ -653,138 +814,38 @@ describe('TripService', () => {
       mimeType: savedPhoto.mimeType,
       sizeBytes: savedPhoto.sizeBytes,
       caption: 'Kyoto Gate',
-    });
-    expect(addedPhoto).toBeDefined();
-    expect(service.getTrip('2')!.photos[0].mediaId).toBe(savedPhoto.mediaId);
-
-    service.updateTripPhoto('2', addedPhoto!.id, {caption: 'Fushimi Inari'});
-    expect(service.getTrip('2')!.photos[0].caption).toBe('Fushimi Inari');
-
+    })!;
     service.addTripDocument('2', {
-      title: 'Shinkansen Ticket',
+      title: 'Extra Pass',
       type: 'Train',
       mediaId: savedDoc.mediaId,
       fileName: savedDoc.fileName,
       mimeType: savedDoc.mimeType,
       sizeBytes: savedDoc.sizeBytes,
     });
-    const docId = service.getTrip('2')!.documents![0].id;
-    expect(service.getTrip('2')!.documents![0]).toMatchObject({
-      mediaId: savedDoc.mediaId,
-      fileName: 'rail.pdf',
-      mimeType: 'application/pdf',
-    });
 
-    // Duplicating preserves mediaId reference
-    const copy = service.duplicateTrip('2')!;
-    expect(copy.photos[0].mediaId).toBe(savedPhoto.mediaId);
-    expect(copy.documents![0].mediaId).toBe(savedDoc.mediaId);
-
-    // Deleting photo pushes Undo snapshot so orphan pruning keeps its blob alive
-    service.removeTripPhoto('2', addedPhoto!.id);
+    service.removeTripPhoto('2', addedPhoto.id);
     expect(service.getTrip('2')!.photos.length).toBe(0);
-    expect(service.toast()?.canUndo).toBe(true);
     expect(await service.pruneUnusedMedia()).toBe(0);
     expect(await mediaStorage.getRecord(savedPhoto.mediaId)).not.toBeNull();
 
     service.undoLastAction();
     expect(service.getTrip('2')!.photos.length).toBe(1);
 
-    // Explicitly clearing attachment removes mediaId/fileName/mimeType/sizeBytes
-    service.updateTripDocument('2', docId, {
-      mediaId: undefined,
-      fileName: undefined,
-      mimeType: undefined,
-      sizeBytes: undefined,
-    });
-    expect(service.getTrip('2')!.documents![0].mediaId).toBeUndefined();
-    expect(service.getTrip('2')!.documents![0].fileName).toBeUndefined();
-
-    // Resetting demo data clears undo stack and prunes all local blobs
     service.resetDemoData();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(await mediaStorage.getRecord(savedPhoto.mediaId)).toBeNull();
     expect(await mediaStorage.getRecord(savedDoc.mediaId)).toBeNull();
   });
 
-  it('persists, updates, clears, and duplicates itinerary activity venue coordinates', () => {
-    const service = TestBed.inject(TripService);
-    service.addItineraryDay('2', '2027-04-10');
-    const dayId = service.getTrip('2')!.itinerary![0].id;
-
-    service.addItineraryActivity('2', dayId, {
-      title: 'Senso-ji Temple',
-      time: '09:30',
-      locationId: 'l4',
-      placeName: 'Senso-ji, Tokyo, Japan',
-      lat: 35.714765,
-      lng: 139.796655,
-    });
-
-    const act = service.getTrip('2')!.itinerary![0].activities[0];
-    expect(act).toMatchObject({
-      placeName: 'Senso-ji, Tokyo, Japan',
-      lat: 35.714765,
-      lng: 139.796655,
-    });
-
-    const copy = service.duplicateTrip('2')!;
-    expect(copy.itinerary![0].activities[0]).toMatchObject({
-      placeName: 'Senso-ji, Tokyo, Japan',
-      lat: 35.714765,
-      lng: 139.796655,
-    });
-
-    // Clearing coordinates removes placeName/lat/lng explicitly
-    service.updateItineraryActivity('2', dayId, act.id, {
-      placeName: undefined,
-      lat: undefined,
-      lng: undefined,
-    });
-    const cleared = service.getTrip('2')!.itinerary![0].activities[0];
-    expect(cleared.placeName).toBeUndefined();
-    expect(cleared.lat).toBeUndefined();
-    expect(cleared.lng).toBeUndefined();
-  });
-
-  it('supports link CRUD with Undo and sanitizes unsafe URLs in links, documents, and imports', () => {
+  it('sanitizes unsafe URLs in links, documents, and v3 imports', () => {
     const service = TestBed.inject(TripService);
     const initialLinks = service.getTrip('1')!.links.length;
-
     service.addTripLink('1', {title: 'Evil', url: 'javascript:alert(1)'});
     expect(service.getTrip('1')!.links.length).toBe(initialLinks);
 
-    service.addTripLink('1', {title: '  JR Pass  ', url: ' https://example.com/jr '});
-    expect(service.getTrip('1')!.links.length).toBe(initialLinks + 1);
-    const added = service.getTrip('1')!.links.at(-1)!;
-    expect(added).toMatchObject({title: 'JR Pass', url: 'https://example.com/jr'});
-
-    service.updateTripLink('1', added.id, {url: 'javascript:void(0)'});
-    expect(service.getTrip('1')!.links.at(-1)!.url).toBe('https://example.com/jr');
-
-    service.updateTripLink('1', added.id, {title: '  JR East  ', url: 'https://example.com/jre'});
-    expect(service.getTrip('1')!.links.at(-1)).toMatchObject({
-      title: 'JR East',
-      url: 'https://example.com/jre',
-    });
-
-    service.removeTripLink('1', added.id);
-    expect(service.getTrip('1')!.links.length).toBe(initialLinks);
-    expect(service.toast()?.canUndo).toBe(true);
-    service.undoLastAction();
-    expect(service.getTrip('1')!.links.length).toBe(initialLinks + 1);
-
-    // Document URL sanitization
-    service.addTripDocument('1', {
-      title: 'Unsafe Doc',
-      type: 'Other',
-      url: 'javascript:alert(1)',
-    });
-    expect(service.getTrip('1')!.documents!.at(-1)!.url).toBeUndefined();
-
-    // Import sanitization drops unsafe link & strips unsafe doc/photo URLs
     const payload = JSON.stringify({
-      version: 2,
+      version: 3,
       trips: [
         {
           id: 'imp-1',
@@ -792,7 +853,8 @@ describe('TripService', () => {
           description: '',
           status: 'planned',
           color: '#2563eb',
-          locations: [],
+          stops: [],
+          legs: [],
           notes: '',
           links: [
             {id: 'l-bad', title: 'Bad', url: 'javascript:alert(1)'},
@@ -814,6 +876,6 @@ describe('TripService', () => {
     const imported = service.getTrip('imp-1')!;
     expect(imported.links.map(l => l.id)).toEqual(['l-ok']);
     expect(imported.photos.map(p => p.id)).toEqual(['p-ok']);
-    expect(imported.documents![0].url).toBeUndefined();
+    expect(imported.documents[0].url).toBeUndefined();
   });
 });

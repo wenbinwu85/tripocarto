@@ -6,18 +6,67 @@ export type PackingPresetId = 'none' | 'city' | 'beach' | 'international';
 
 export type TransportMode = 'flight' | 'train' | 'drive' | 'ferry' | 'walk';
 
-export interface Location {
+export type ActivityCategory =
+  | 'sight'
+  | 'food'
+  | 'lodging'
+  | 'transit'
+  | 'activity'
+  | 'note';
+
+export interface GeoPoint {
+  name: string;
+  lat: number;
+  lng: number;
+  address?: string;
+}
+
+export interface ItineraryActivity {
+  id: string;
+  title: string;
+  category: ActivityCategory;
+  time?: string; // HH:MM optional
+  durationMinutes?: number; // positive integer, optional (e.g., 90)
+  notes?: string;
+  place?: GeoPoint; // exact venue pin on map
+  documentId?: string; // optional link to TripDocument.id
+  expenseId?: string; // optional link to Expense.id
+}
+
+export interface StopDay {
+  id: string;
+  title?: string; // optional day theme e.g. "Asakusa & Shibuya"
+  activities: ItineraryActivity[];
+}
+
+export interface TripStop {
   id: string;
   name: string;
   lat: number;
   lng: number;
-  order: number;
   countryCode?: string;
   countryName?: string;
-  arrivalDate?: string;
-  departureDate?: string;
-  transportMode?: TransportMode;
+  stay?: GeoPoint; // optional hotel / base-camp pin
+  days: StopDay[]; // ordered trip days spent at this stop
+  ideas: ItineraryActivity[]; // unscheduled saved places/ideas for this stop
 }
+
+export interface RouteLeg {
+  id: string;
+  fromStopId: string;
+  toStopId: string;
+  mode?: TransportMode;
+  departureTime?: string; // HH:MM optional
+  durationMinutes?: number; // optional manual duration override (minutes)
+  carrier?: string; // e.g., "Shinkansen Nozomi 21", "Eurostar 9014"
+  notes?: string;
+  documentId?: string; // optional link to TripDocument.id
+  expenseId?: string; // optional link to Expense.id
+}
+
+export type ActivityContainer =
+  | {kind: 'day'; dayId: string}
+  | {kind: 'ideas'; stopId: string};
 
 export interface TripLink {
   id: string;
@@ -39,44 +88,20 @@ export interface Trip {
   name: string;
   description: string;
   status: TripStatus;
-  startDate?: string;
-  endDate?: string;
+  startDate?: string; // YYYY-MM-DD optional; drives derived calendar dates
+  endDate?: string; // fallback end date only when totalDays === 0; otherwise derived
   createdAt?: string;
   updatedAt?: string;
-  locations: Location[];
+  color: string; // Hex color for map lines/pins
+  stops: TripStop[]; // array index IS route order
+  legs: RouteLeg[]; // legs between adjacent stops
+  unassignedDays?: StopDay[]; // used only when stops.length === 0
   notes: string;
   links: TripLink[];
   photos: TripPhoto[];
-  color: string; // Hex color for map lines/pins
-  itinerary?: ItineraryDay[];
-  packingList?: PackingItem[];
-  budget?: TripBudget;
-  documents?: TripDocument[];
-}
-
-export type ActivityCategory =
-  | 'sight'
-  | 'food'
-  | 'lodging'
-  | 'transit'
-  | 'activity'
-  | 'note';
-
-export interface ItineraryActivity {
-  id: string;
-  time?: string;
-  title: string;
-  description?: string;
-  locationId?: string;
-  placeName?: string;
-  lat?: number;
-  lng?: number;
-}
-
-export interface ItineraryDay {
-  id: string;
-  date: string;
-  activities: ItineraryActivity[];
+  packingList: PackingItem[];
+  budget: TripBudget;
+  documents: TripDocument[];
 }
 
 export interface PackingItem {

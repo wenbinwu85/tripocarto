@@ -1,5 +1,4 @@
 import {describe, expect, it} from 'vitest';
-import {Location} from '../models/trip.model';
 import {
   buildGeodesicCoordinates,
   calculateRouteDistanceKm,
@@ -18,20 +17,24 @@ describe('geo.utils', () => {
     expect(haversineDistanceKm(london, london)).toBeCloseTo(0, 5);
   });
 
-  it('sums ordered multi-stop route distance (London → Paris → Rome)', () => {
-    const stops: Location[] = [
-      {id: '3', name: 'Rome', lat: 41.9028, lng: 12.4964, order: 2},
-      {id: '1', name: 'London', lat: 51.5074, lng: -0.1278, order: 0},
-      {id: '2', name: 'Paris', lat: 48.8566, lng: 2.3522, order: 1},
+  it('sums consecutive multi-stop route distance in array order (London → Paris → Rome)', () => {
+    const points = [
+      {lat: 51.5074, lng: -0.1278}, // London
+      {lat: 48.8566, lng: 2.3522}, // Paris
+      {lat: 41.9028, lng: 12.4964}, // Rome
     ];
 
     expect(calculateRouteDistanceKm([])).toBe(0);
-    expect(calculateRouteDistanceKm([stops[0]])).toBe(0);
+    expect(calculateRouteDistanceKm([points[0]])).toBe(0);
 
-    const total = calculateRouteDistanceKm(stops);
+    const total = calculateRouteDistanceKm(points);
     // London→Paris (~344 km) + Paris→Rome (~1,105 km) ≈ 1,449 km
     expect(total).toBeGreaterThan(1435);
     expect(total).toBeLessThan(1465);
+
+    // Order matters (array order is route order in v3)
+    const reversedMiddle = [points[2], points[0], points[1]];
+    expect(calculateRouteDistanceKm(reversedMiddle)).not.toBeCloseTo(total, 1);
   });
 
   it('formats distances with rounding, clamping, and thousands separators', () => {

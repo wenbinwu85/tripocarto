@@ -1,21 +1,25 @@
 import {
+  ActivityCategory,
   BucketList,
   BucketListItem,
   DEFAULT_CURRENCY,
   DocumentType,
   Expense,
   ExpenseCategory,
+  GeoPoint,
   ItineraryActivity,
-  ItineraryDay,
-  Location,
   PackingItem,
+  RouteLeg,
+  StopDay,
   TransportMode,
   Trip,
   TripDocument,
   TripLink,
   TripPhoto,
+  TripStop,
 } from '../models/trip.model';
 import {sanitizeHttpUrl} from './sanitize.utils';
+import {parseTimeToMinutes} from './trip-schedule.utils';
 
 const VALID_EXPENSE_CATEGORIES = new Set<ExpenseCategory>([
   'Accommodation',
@@ -42,6 +46,15 @@ const VALID_TRANSPORT_MODES = new Set<TransportMode>([
   'drive',
   'ferry',
   'walk',
+]);
+
+const VALID_ACTIVITY_CATEGORIES = new Set<ActivityCategory>([
+  'sight',
+  'food',
+  'lodging',
+  'transit',
+  'activity',
+  'note',
 ]);
 
 const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
@@ -74,21 +87,19 @@ export function reorderArray<T>(
   items.splice(toIndex, 0, moved);
 }
 
-export function normalizeLocations(locations: Location[]): Location[] {
-  return [...locations]
-    .sort((a, b) => a.order - b.order)
-    .map((loc, index) => ({...loc, order: index}));
-}
-
+/**
+ * Comparator for explicit opt-in sorting of activities by HH:MM time (timed before untimed).
+ * Never called automatically inside reviveActivities so manual drag-and-drop order is preserved.
+ */
 export function compareActivitiesByTime(
   a: ItineraryActivity,
   b: ItineraryActivity,
 ): number {
-  const aTime = a.time?.trim() || '';
-  const bTime = b.time?.trim() || '';
-  if (aTime && bTime) return aTime.localeCompare(bTime);
-  if (aTime) return -1;
-  if (bTime) return 1;
+  const aMins = parseTimeToMinutes(a.time);
+  const bMins = parseTimeToMinutes(b.time);
+  if (aMins !== null && bMins !== null) return aMins - bMins;
+  if (aMins !== null) return -1;
+  if (bMins !== null) return 1;
   return 0;
 }
 
@@ -102,54 +113,45 @@ function normalizeCurrencyCode(raw: unknown): string | undefined {
   return ISO_CURRENCY_RE.test(upper) ? upper : undefined;
 }
 
-function reviveLocations(raw: unknown): Location[] {
-  if (!Array.isArray(raw)) return [];
-  const locations = raw
-    .filter(isRecord)
-    .filter(
-      loc =>
-        typeof loc['id'] === 'string' &&
-        typeof loc['name'] === 'string' &&
-        loc['name'].trim().length > 0 &&
-        typeof loc['lat'] === 'number' &&
-        Number.isFinite(loc['lat']) &&
-        typeof loc['lng'] === 'number' &&
-        Number.isFinite(loc['lng']),
-    )
-    .map((loc, idx) => {
-      const rawMode = loc['transportMode'];
-      const transportMode =
-        typeof rawMode === 'string' &&
-        VALID_TRANSPORT_MODES.has(rawMode as TransportMode)
-          ? (rawMode as TransportMode)
-          : undefined;
-      return {
-        id: loc['id'] as string,
-        name: (loc['name'] as string).trim(),
-        lat: loc['lat'] as number,
-        lng: loc['lng'] as number,
-        order: typeof loc['order'] === 'number' ? loc['order'] : idx,
-        countryCode:
-          typeof loc['countryCode'] === 'string' && loc['countryCode'].trim()
-            ? loc['countryCode'].trim().toUpperCase()
-            : undefined,
-        countryName:
-          typeof loc['countryName'] === 'string' && loc['countryName'].trim()
-            ? loc['countryName'].trim()
-            : undefined,
-        arrivalDate:
-          typeof loc['arrivalDate'] === 'string' && loc['arrivalDate'].trim()
-            ? loc['arrivalDate'].trim()
-            : undefined,
-        departureDate:
-          typeof loc['departureDate'] === 'string' &&
-          loc['departureDate'].trim()
-            ? loc['departureDate'].trim()
-            : undefined,
-        transportMode,
-      };
-    });
-  return normalizeLocations(locations);
+function reviveOptionalString(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
+
+function hasValidLatLng(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === 'number' &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    typeof lng === 'number' &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+export function reviveDurationMinutes(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return undefined;
+  }
+  const rounded = Math.round(raw);
+  return rounded > 0 ? rounded : undefined;
+}
+
+export function reviveGeoPoint(raw: unknown): GeoPoint | undefined {
+  if (!isRecord(raw)) return undefined;
+  const name = reviveOptionalString(raw['name']);
+  const lat = raw['lat'];
+  const lng = raw['lng'];
+  if (!name || !hasValidLatLng(lat, lng)) {
+    return undefined;
+  }
+  return {
+    name,
+    lat: lat as number,
+    lng: lng as number,
+    address: reviveOptionalString(raw['address']),
+  };
 }
 
 function reviveLinks(raw: unknown): TripLink[] {
@@ -179,16 +181,10 @@ function revivePhotos(raw: unknown): TripPhoto[] {
     if (!isRecord(item) || typeof item['id'] !== 'string') continue;
     const url =
       typeof item['url'] === 'string' ? sanitizeHttpUrl(item['url']) : undefined;
-    const mediaId =
-      typeof item['mediaId'] === 'string' && item['mediaId'].trim()
-        ? item['mediaId'].trim()
-        : undefined;
+    const mediaId = reviveOptionalString(item['mediaId']);
     if (!url && !mediaId) continue;
 
-    const mimeType =
-      typeof item['mimeType'] === 'string' && item['mimeType'].trim()
-        ? item['mimeType'].trim()
-        : undefined;
+    const mimeType = reviveOptionalString(item['mimeType']);
     const rawSize = item['sizeBytes'];
     const sizeBytes =
       typeof rawSize === 'number' && Number.isFinite(rawSize) && rawSize > 0
@@ -200,10 +196,7 @@ function revivePhotos(raw: unknown): TripPhoto[] {
       mediaId,
       mimeType,
       sizeBytes,
-      caption:
-        typeof item['caption'] === 'string' && item['caption'].trim()
-          ? item['caption'].trim()
-          : undefined,
+      caption: reviveOptionalString(item['caption']),
     });
   }
   return photos;
@@ -211,6 +204,7 @@ function revivePhotos(raw: unknown): TripPhoto[] {
 
 function reviveActivities(raw: unknown): ItineraryActivity[] {
   if (!Array.isArray(raw)) return [];
+  // Deliberately preserve exact array order — never sort by time on load.
   return raw
     .filter(isRecord)
     .filter(
@@ -220,59 +214,104 @@ function reviveActivities(raw: unknown): ItineraryActivity[] {
         item['title'].trim().length > 0,
     )
     .map(item => {
-      const rawLat = item['lat'];
-      const rawLng = item['lng'];
-      const hasValidCoords =
-        typeof rawLat === 'number' &&
-        Number.isFinite(rawLat) &&
-        rawLat >= -90 &&
-        rawLat <= 90 &&
-        typeof rawLng === 'number' &&
-        Number.isFinite(rawLng) &&
-        rawLng >= -180 &&
-        rawLng <= 180;
+      const rawCategory = item['category'];
+      const category: ActivityCategory =
+        typeof rawCategory === 'string' &&
+        VALID_ACTIVITY_CATEGORIES.has(rawCategory as ActivityCategory)
+          ? (rawCategory as ActivityCategory)
+          : 'activity';
       return {
         id: item['id'] as string,
         title: (item['title'] as string).trim(),
-        time:
-          typeof item['time'] === 'string' && item['time'].trim()
-            ? item['time'].trim()
-            : undefined,
-        description:
-          typeof item['description'] === 'string' && item['description'].trim()
-            ? item['description'].trim()
-            : undefined,
-        locationId:
-          typeof item['locationId'] === 'string' && item['locationId'].trim()
-            ? item['locationId'].trim()
-            : undefined,
-        placeName:
-          typeof item['placeName'] === 'string' && item['placeName'].trim()
-            ? item['placeName'].trim()
-            : undefined,
-        lat: hasValidCoords ? rawLat : undefined,
-        lng: hasValidCoords ? rawLng : undefined,
+        category,
+        time: reviveOptionalString(item['time']),
+        durationMinutes: reviveDurationMinutes(item['durationMinutes']),
+        notes: reviveOptionalString(item['notes']),
+        place: reviveGeoPoint(item['place']),
+        documentId: reviveOptionalString(item['documentId']),
+        expenseId: reviveOptionalString(item['expenseId']),
       };
-    })
-    .sort(compareActivitiesByTime);
+    });
 }
 
-function reviveItinerary(raw: unknown): ItineraryDay[] {
+function reviveStopDays(raw: unknown): StopDay[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .filter(day => typeof day['id'] === 'string' && day['id'].trim().length > 0)
+    .map(day => ({
+      id: (day['id'] as string).trim(),
+      title: reviveOptionalString(day['title']),
+      activities: reviveActivities(day['activities']),
+    }));
+}
+
+function reviveStops(raw: unknown): TripStop[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(isRecord)
     .filter(
-      day =>
-        typeof day['id'] === 'string' &&
-        typeof day['date'] === 'string' &&
-        day['date'].trim().length > 0,
+      stop =>
+        typeof stop['id'] === 'string' &&
+        stop['id'].trim().length > 0 &&
+        typeof stop['name'] === 'string' &&
+        stop['name'].trim().length > 0 &&
+        hasValidLatLng(stop['lat'], stop['lng']),
     )
-    .map(day => ({
-      id: day['id'] as string,
-      date: (day['date'] as string).trim(),
-      activities: reviveActivities(day['activities']),
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .map(stop => {
+      const rawCountryCode = reviveOptionalString(stop['countryCode']);
+      return {
+        id: (stop['id'] as string).trim(),
+        name: (stop['name'] as string).trim(),
+        lat: stop['lat'] as number,
+        lng: stop['lng'] as number,
+        countryCode: rawCountryCode?.toUpperCase(),
+        countryName: reviveOptionalString(stop['countryName']),
+        stay: reviveGeoPoint(stop['stay']),
+        days: reviveStopDays(stop['days']),
+        ideas: reviveActivities(stop['ideas']),
+      };
+    });
+}
+
+function reviveLegs(raw: unknown, validStopIds: Set<string>): RouteLeg[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .filter(leg => {
+      const id = leg['id'];
+      const fromStopId = leg['fromStopId'];
+      const toStopId = leg['toStopId'];
+      return (
+        typeof id === 'string' &&
+        id.trim().length > 0 &&
+        typeof fromStopId === 'string' &&
+        typeof toStopId === 'string' &&
+        fromStopId !== toStopId &&
+        validStopIds.has(fromStopId) &&
+        validStopIds.has(toStopId)
+      );
+    })
+    .map(leg => {
+      const rawMode = leg['mode'];
+      const mode =
+        typeof rawMode === 'string' &&
+        VALID_TRANSPORT_MODES.has(rawMode as TransportMode)
+          ? (rawMode as TransportMode)
+          : undefined;
+      return {
+        id: (leg['id'] as string).trim(),
+        fromStopId: leg['fromStopId'] as string,
+        toStopId: leg['toStopId'] as string,
+        mode,
+        departureTime: reviveOptionalString(leg['departureTime']),
+        durationMinutes: reviveDurationMinutes(leg['durationMinutes']),
+        carrier: reviveOptionalString(leg['carrier']),
+        notes: reviveOptionalString(leg['notes']),
+        documentId: reviveOptionalString(leg['documentId']),
+        expenseId: reviveOptionalString(leg['expenseId']),
+      };
+    });
 }
 
 function revivePackingList(raw: unknown): PackingItem[] {
@@ -289,10 +328,7 @@ function revivePackingList(raw: unknown): PackingItem[] {
       id: item['id'] as string,
       name: (item['name'] as string).trim(),
       packed: Boolean(item['packed']),
-      category:
-        typeof item['category'] === 'string' && item['category'].trim()
-          ? item['category'].trim()
-          : 'Other',
+      category: reviveOptionalString(item['category']) ?? 'Other',
     }));
 }
 
@@ -322,10 +358,7 @@ function reviveExpenses(raw: unknown): Expense[] {
         amount: item['amount'] as number,
         category: VALID_EXPENSE_CATEGORIES.has(cat) ? cat : 'Other',
         description: (item['description'] as string).trim(),
-        date:
-          typeof item['date'] === 'string' && item['date'].trim()
-            ? item['date'].trim()
-            : new Date().toISOString(),
+        date: reviveOptionalString(item['date']) ?? new Date().toISOString(),
         currency,
         exchangeRate,
       };
@@ -344,18 +377,9 @@ function reviveDocuments(raw: unknown): TripDocument[] {
     )
     .map(item => {
       const docType = item['type'] as DocumentType;
-      const mediaId =
-        typeof item['mediaId'] === 'string' && item['mediaId'].trim()
-          ? item['mediaId'].trim()
-          : undefined;
-      const fileName =
-        typeof item['fileName'] === 'string' && item['fileName'].trim()
-          ? item['fileName'].trim()
-          : undefined;
-      const mimeType =
-        typeof item['mimeType'] === 'string' && item['mimeType'].trim()
-          ? item['mimeType'].trim()
-          : undefined;
+      const mediaId = reviveOptionalString(item['mediaId']);
+      const fileName = reviveOptionalString(item['fileName']);
+      const mimeType = reviveOptionalString(item['mimeType']);
       const rawSize = item['sizeBytes'];
       const sizeBytes =
         typeof rawSize === 'number' && Number.isFinite(rawSize) && rawSize > 0
@@ -365,19 +389,12 @@ function reviveDocuments(raw: unknown): TripDocument[] {
         id: item['id'] as string,
         type: VALID_DOCUMENT_TYPES.has(docType) ? docType : 'Other',
         title: (item['title'] as string).trim(),
-        referenceNumber:
-          typeof item['referenceNumber'] === 'string' &&
-          item['referenceNumber'].trim()
-            ? item['referenceNumber'].trim()
-            : undefined,
+        referenceNumber: reviveOptionalString(item['referenceNumber']),
         url:
           typeof item['url'] === 'string'
             ? sanitizeHttpUrl(item['url'])
             : undefined,
-        notes:
-          typeof item['notes'] === 'string' && item['notes'].trim()
-            ? item['notes'].trim()
-            : undefined,
+        notes: reviveOptionalString(item['notes']),
         mediaId,
         fileName,
         mimeType,
@@ -391,10 +408,17 @@ export function reviveTrip(raw: unknown): Trip | null {
   if (
     typeof raw['id'] !== 'string' ||
     typeof raw['name'] !== 'string' ||
-    raw['name'].trim().length === 0
+    raw['name'].trim().length === 0 ||
+    !Array.isArray(raw['stops'])
   ) {
     return null;
   }
+
+  const stops = reviveStops(raw['stops']);
+  const validStopIds = new Set(stops.map(s => s.id));
+  const legs = reviveLegs(raw['legs'], validStopIds);
+  const revivedUnassigned =
+    stops.length === 0 ? reviveStopDays(raw['unassignedDays']) : [];
 
   const status = raw['status'] === 'past' ? 'past' : 'planned';
   const rawBudget = isRecord(raw['budget']) ? raw['budget'] : undefined;
@@ -416,24 +440,19 @@ export function reviveTrip(raw: unknown): Trip | null {
     name: raw['name'].trim(),
     description: typeof raw['description'] === 'string' ? raw['description'] : '',
     status,
-    startDate:
-      typeof raw['startDate'] === 'string' && raw['startDate'].trim()
-        ? raw['startDate'].trim()
-        : undefined,
-    endDate:
-      typeof raw['endDate'] === 'string' && raw['endDate'].trim()
-        ? raw['endDate'].trim()
-        : undefined,
+    startDate: reviveOptionalString(raw['startDate']),
+    endDate: reviveOptionalString(raw['endDate']),
     createdAt:
       typeof raw['createdAt'] === 'string' ? raw['createdAt'] : undefined,
     updatedAt:
       typeof raw['updatedAt'] === 'string' ? raw['updatedAt'] : undefined,
     color: typeof raw['color'] === 'string' ? raw['color'] : '#2563eb',
-    locations: reviveLocations(raw['locations']),
+    stops,
+    legs,
+    unassignedDays: revivedUnassigned.length > 0 ? revivedUnassigned : undefined,
     notes: typeof raw['notes'] === 'string' ? raw['notes'] : '',
     links: reviveLinks(raw['links']),
     photos: revivePhotos(raw['photos']),
-    itinerary: reviveItinerary(raw['itinerary']),
     packingList: revivePackingList(raw['packingList']),
     budget: {
       total: budgetTotal,
@@ -479,10 +498,7 @@ export function reviveBucketList(raw: unknown): BucketList | null {
         lng: item['lng'] as number,
         addedAt: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
         visited: Boolean(item['visited']),
-        notes:
-          typeof item['notes'] === 'string' && item['notes'].trim()
-            ? item['notes'].trim()
-            : undefined,
+        notes: reviveOptionalString(item['notes']),
       };
     });
 

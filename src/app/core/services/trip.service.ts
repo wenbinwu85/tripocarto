@@ -5,21 +5,25 @@ import {
   signal,
 } from '@angular/core';
 import {
+  ActivityCategory,
+  ActivityContainer,
   BucketList,
   BucketListItem,
   DEFAULT_CURRENCY,
   Expense,
+  GeoPoint,
   ItineraryActivity,
-  ItineraryDay,
-  Location,
   PackingItem,
+  RouteLeg,
+  StopDay,
+  TransportMode,
   Trip,
   TripDocument,
   TripLink,
   TripPhoto,
   TripSortOption,
+  TripStop,
 } from '../models/trip.model';
-import {generateDateRangeStrings} from '../utils/date.utils';
 import {
   extractTrailingCountrySegment,
   resolveCountryIsoCode,
@@ -34,17 +38,20 @@ import {
   clampTravelers,
   cloneTripAsCopy,
   collectReferencedMediaIdsFromTrips,
-  normalizeActivityCoordinates,
   normalizeTripBudget,
-  shiftTripDates,
 } from '../utils/trip-domain.utils';
 import {
   compareActivitiesByTime,
   generateId,
-  normalizeLocations,
   parseTripImportPayload,
   reorderArray,
+  reviveDurationMinutes,
+  reviveGeoPoint,
 } from '../utils/trip-reviver.utils';
+import {
+  deriveTripSchedule,
+  parseTimeToMinutes,
+} from '../utils/trip-schedule.utils';
 import {TripStorageService} from './trip-storage.service';
 import {I18nService} from './i18n.service';
 import {MediaStorageService} from './media-storage.service';
@@ -65,7 +72,156 @@ export interface ImportResult {
   bucketListsCount?: number;
 }
 
+export type NewTripInput = Omit<
+  Trip,
+  'id' | 'packingList' | 'budget' | 'documents'
+> &
+  Partial<Pick<Trip, 'packingList' | 'budget' | 'documents'>>;
+
 const MAX_UNDO_SNAPSHOTS = 10;
+const MAX_STOP_DAYS = 31;
+const DEFAULT_INITIAL_DAYS = 2;
+
+function createBlankDays(count: number): StopDay[] {
+  const safeCount = Math.min(MAX_STOP_DAYS, Math.max(0, Math.trunc(count)));
+  return Array.from({length: safeCount}, () => ({
+    id: generateId(),
+    activities: [],
+  }));
+}
+
+function insertActivityByTime(
+  activities: readonly ItineraryActivity[],
+  item: ItineraryActivity,
+): ItineraryActivity[] {
+  const next = [...activities];
+  const itemMins = parseTimeToMinutes(item.time);
+  if (itemMins === null) {
+    next.push(item);
+    return next;
+  }
+  const insertAt = next.findIndex(existing => {
+    const existingMins = parseTimeToMinutes(existing.time);
+    return existingMins !== null && existingMins > itemMins;
+  });
+  if (insertAt === -1) {
+    next.push(item);
+  } else {
+    next.splice(insertAt, 0, item);
+  }
+  return next;
+}
+
+function isSameContainer(
+  a: ActivityContainer,
+  b: ActivityContainer,
+): boolean {
+  if (a.kind !== b.kind) return false;
+  return a.kind === 'day'
+    ? a.dayId === (b as {kind: 'day'; dayId: string}).dayId
+    : a.stopId === (b as {kind: 'ideas'; stopId: string}).stopId;
+}
+
+function readContainerActivities(
+  trip: Trip,
+  container: ActivityContainer,
+): ItineraryActivity[] | null {
+  if (container.kind === 'ideas') {
+    const stop = trip.stops.find(s => s.id === container.stopId);
+    return stop ? stop.ideas : null;
+  }
+  for (const stop of trip.stops) {
+    const day = stop.days.find(d => d.id === container.dayId);
+    if (day) return day.activities;
+  }
+  const unassigned = trip.unassignedDays?.find(d => d.id === container.dayId);
+  return unassigned ? unassigned.activities : null;
+}
+
+function writeContainerActivities(
+  trip: Trip,
+  container: ActivityContainer,
+  activities: ItineraryActivity[],
+): Trip {
+  if (container.kind === 'ideas') {
+    return {
+      ...trip,
+      stops: trip.stops.map(stop =>
+        stop.id === container.stopId ? {...stop, ideas: activities} : stop,
+      ),
+    };
+  }
+  let updatedInStops = false;
+  const nextStops = trip.stops.map(stop => {
+    if (!stop.days.some(d => d.id === container.dayId)) return stop;
+    updatedInStops = true;
+    return {
+      ...stop,
+      days: stop.days.map(day =>
+        day.id === container.dayId ? {...day, activities} : day,
+      ),
+    };
+  });
+  if (updatedInStops) {
+    return {...trip, stops: nextStops};
+  }
+  if (trip.unassignedDays?.some(d => d.id === container.dayId)) {
+    return {
+      ...trip,
+      unassignedDays: trip.unassignedDays.map(day =>
+        day.id === container.dayId ? {...day, activities} : day,
+      ),
+    };
+  }
+  return trip;
+}
+
+function hasAnyLegField(leg: Omit<RouteLeg, 'id' | 'fromStopId' | 'toStopId'>): boolean {
+  return Boolean(
+    leg.mode ||
+      leg.departureTime ||
+      leg.durationMinutes !== undefined ||
+      leg.carrier ||
+      leg.notes ||
+      leg.documentId ||
+      leg.expenseId,
+  );
+}
+
+function clearActivityRef(
+  activities: ItineraryActivity[],
+  field: 'documentId' | 'expenseId',
+  targetId: string,
+): ItineraryActivity[] {
+  return activities.map(act =>
+    act[field] === targetId ? {...act, [field]: undefined} : act,
+  );
+}
+
+function clearTripRef(
+  trip: Trip,
+  field: 'documentId' | 'expenseId',
+  targetId: string,
+): Trip {
+  return {
+    ...trip,
+    legs: trip.legs.map(leg =>
+      leg[field] === targetId ? {...leg, [field]: undefined} : leg,
+    ),
+    stops: trip.stops.map(stop => ({
+      ...stop,
+      days: stop.days.map(day => ({
+        ...day,
+        activities: clearActivityRef(day.activities, field, targetId),
+      })),
+      ideas: clearActivityRef(stop.ideas, field, targetId),
+    })),
+    unassignedDays: trip.unassignedDays?.map(day => ({
+      ...day,
+      activities: clearActivityRef(day.activities, field, targetId),
+    })),
+  };
+}
 
 @Injectable({
   providedIn: 'root',
@@ -114,8 +270,8 @@ export class TripService {
   readonly visitedCountryCodes = computed<string[]>(() => {
     const codes = new Set<string>();
     for (const trip of this.pastTrips()) {
-      for (const loc of trip.locations) {
-        const code = resolveCountryIsoCode(loc);
+      for (const stop of trip.stops) {
+        const code = resolveCountryIsoCode(stop);
         if (code) {
           codes.add(code);
         }
@@ -128,8 +284,8 @@ export class TripService {
     const visited = new Set(this.visitedCountryCodes());
     const codes = new Set<string>();
     for (const trip of this.plannedTrips()) {
-      for (const loc of trip.locations) {
-        const code = resolveCountryIsoCode(loc);
+      for (const stop of trip.stops) {
+        const code = resolveCountryIsoCode(stop);
         if (code && !visited.has(code)) {
           codes.add(code);
         }
@@ -141,13 +297,13 @@ export class TripService {
   readonly totalCountriesVisited = computed(() => {
     const countries = new Set<string>();
     for (const trip of this.pastTrips()) {
-      for (const loc of trip.locations) {
-        const isoCode = resolveCountryIsoCode(loc);
+      for (const stop of trip.stops) {
+        const isoCode = resolveCountryIsoCode(stop);
         if (isoCode) {
           countries.add(isoCode);
           continue;
         }
-        const trailing = extractTrailingCountrySegment(loc.name);
+        const trailing = extractTrailingCountrySegment(stop.name);
         if (trailing) {
           countries.add(trailing.toLowerCase());
         }
@@ -193,8 +349,9 @@ export class TripService {
   }
 
   // --- Trips ---
-  addTrip(trip: Omit<Trip, 'id'>): Trip {
+  addTrip(trip: NewTripInput): Trip {
     const now = new Date().toISOString();
+    const stops = trip.stops ?? [];
     const newTrip: Trip = {
       ...trip,
       id: generateId(),
@@ -202,8 +359,12 @@ export class TripService {
       description: trip.description.trim(),
       createdAt: trip.createdAt ?? now,
       updatedAt: now,
-      locations: normalizeLocations(trip.locations),
-      itinerary: trip.itinerary ?? [],
+      stops,
+      legs: trip.legs ?? [],
+      unassignedDays:
+        stops.length === 0 && trip.unassignedDays?.length
+          ? trip.unassignedDays
+          : undefined,
       packingList: trip.packingList ?? [],
       budget: normalizeTripBudget(trip.budget),
       documents: trip.documents ?? [],
@@ -219,7 +380,13 @@ export class TripService {
       name: updatedTrip.name.trim(),
       description: updatedTrip.description.trim(),
       updatedAt: new Date().toISOString(),
-      locations: normalizeLocations(updatedTrip.locations),
+      unassignedDays:
+        updatedTrip.stops.length === 0 && updatedTrip.unassignedDays?.length
+          ? updatedTrip.unassignedDays
+          : undefined,
+      packingList: updatedTrip.packingList ?? [],
+      budget: normalizeTripBudget(updatedTrip.budget),
+      documents: updatedTrip.documents ?? [],
     };
     this.tripsSignal.update(trips =>
       trips.map(t => (t.id === normalized.id ? normalized : t)),
@@ -264,430 +431,605 @@ export class TripService {
     );
   }
 
-  // --- Locations ---
-  addLocation(tripId: string, location: Omit<Location, 'id'>): void {
-    const trimmedName = location.name.trim();
-    if (!trimmedName) return;
+  // --- Stops (v3) ---
+  addStop(
+    tripId: string,
+    stop: {
+      name: string;
+      lat: number;
+      lng: number;
+      countryCode?: string;
+      countryName?: string;
+      stay?: GeoPoint;
+    },
+    options?: {initialDays?: number; transportMode?: TransportMode},
+  ): TripStop | undefined {
+    const trimmedName = stop.name.trim();
+    if (!trimmedName || !areValidCoords(stop.lat, stop.lng)) return undefined;
 
-    const newLocation: Location = {
-      ...location,
-      name: trimmedName,
-      id: generateId(),
-    };
-    this.mutateTrip(tripId, t => ({
-      ...t,
-      locations: normalizeLocations([...t.locations, newLocation]),
-    }));
+    let created: TripStop | undefined;
+    this.mutateTrip(tripId, t => {
+      const isFirstStop = t.stops.length === 0;
+      const adoptUnassigned =
+        isFirstStop && Boolean(t.unassignedDays && t.unassignedDays.length > 0);
+      const days: StopDay[] = adoptUnassigned
+        ? (t.unassignedDays ?? []).map(day => ({
+            ...day,
+            activities: [...day.activities],
+          }))
+        : createBlankDays(options?.initialDays ?? DEFAULT_INITIAL_DAYS);
+
+      const newStop: TripStop = {
+        id: generateId(),
+        name: trimmedName,
+        lat: stop.lat,
+        lng: stop.lng,
+        countryCode: stop.countryCode?.trim().toUpperCase() || undefined,
+        countryName: stop.countryName?.trim() || undefined,
+        stay: stop.stay ? reviveGeoPoint(stop.stay) : undefined,
+        days,
+        ideas: [],
+      };
+      created = newStop;
+
+      let nextLegs = t.legs;
+      if (!isFirstStop && options?.transportMode) {
+        const prevLast = t.stops[t.stops.length - 1];
+        nextLegs = [
+          ...t.legs,
+          {
+            id: generateId(),
+            fromStopId: prevLast.id,
+            toStopId: newStop.id,
+            mode: options.transportMode,
+          },
+        ];
+      }
+
+      return {
+        ...t,
+        stops: [...t.stops, newStop],
+        legs: nextLegs,
+        unassignedDays: adoptUnassigned ? undefined : t.unassignedDays,
+      };
+    });
+
+    return created;
   }
 
-  updateLocation(
+  updateStop(
     tripId: string,
-    locationId: string,
+    stopId: string,
     patch: Partial<
-      Pick<
-        Location,
-        | 'name'
-        | 'lat'
-        | 'lng'
-        | 'countryCode'
-        | 'countryName'
-        | 'arrivalDate'
-        | 'departureDate'
-        | 'transportMode'
-      >
+      Pick<TripStop, 'name' | 'lat' | 'lng' | 'countryCode' | 'countryName' | 'stay'>
     >,
   ): void {
     this.mutateTrip(tripId, t => {
-      const updatedLocations = t.locations.map(loc => {
-        if (loc.id !== locationId) return loc;
-        const nextName =
-          patch.name !== undefined ? patch.name.trim() : loc.name;
-        if (!nextName) return loc;
-        return {
-          ...loc,
-          name: nextName,
-          lat: patch.lat !== undefined ? patch.lat : loc.lat,
-          lng: patch.lng !== undefined ? patch.lng : loc.lng,
-          countryCode:
-            patch.countryCode !== undefined
-              ? patch.countryCode.trim().toUpperCase() || undefined
-              : loc.countryCode,
-          countryName:
-            patch.countryName !== undefined
-              ? patch.countryName.trim() || undefined
-              : loc.countryName,
-          arrivalDate:
-            patch.arrivalDate !== undefined
-              ? patch.arrivalDate.trim() || undefined
-              : loc.arrivalDate,
-          departureDate:
-            patch.departureDate !== undefined
-              ? patch.departureDate.trim() || undefined
-              : loc.departureDate,
-          transportMode:
-            patch.transportMode !== undefined
-              ? patch.transportMode || undefined
-              : loc.transportMode,
-        };
-      });
-      return {...t, locations: normalizeLocations(updatedLocations)};
-    });
-  }
-
-  removeLocation(tripId: string, locationId: string): void {
-    const trip = this.getTrip(tripId);
-    const loc = trip?.locations.find(l => l.id === locationId);
-    if (!trip || !loc) return;
-
-    this.pushUndoSnapshot(`"${loc.name}"`);
-    this.mutateTrip(tripId, t => ({
-      ...t,
-      locations: normalizeLocations(
-        t.locations.filter(l => l.id !== locationId),
-      ),
-      itinerary: (t.itinerary ?? []).map(day => ({
-        ...day,
-        activities: day.activities.map(act =>
-          act.locationId === locationId ? {...act, locationId: undefined} : act,
-        ),
-      })),
-    }));
-    this.showToast(this.i18n.t('toast.removedStop', {name: loc.name}), true);
-  }
-
-  reorderLocations(
-    tripId: string,
-    previousIndex: number,
-    currentIndex: number,
-  ): void {
-    this.mutateTrip(tripId, t => {
-      const newLocations = normalizeLocations(t.locations);
-      if (
-        previousIndex < 0 ||
-        currentIndex < 0 ||
-        previousIndex >= newLocations.length ||
-        currentIndex >= newLocations.length
-      ) {
-        return t;
-      }
-      reorderArray(newLocations, previousIndex, currentIndex);
+      if (!t.stops.some(s => s.id === stopId)) return t;
       return {
         ...t,
-        locations: newLocations.map((loc, index) => ({...loc, order: index})),
-      };
-    });
-  }
+        stops: t.stops.map(stop => {
+          if (stop.id !== stopId) return stop;
+          const nextName =
+            patch.name !== undefined ? patch.name.trim() : stop.name;
+          if (!nextName) return stop;
 
-  // --- Itinerary ---
-  addItineraryDay(tripId: string, date: string): boolean {
-    const trimmedDate = date.trim();
-    if (!trimmedDate) return false;
+          const candLat = patch.lat !== undefined ? patch.lat : stop.lat;
+          const candLng = patch.lng !== undefined ? patch.lng : stop.lng;
+          const coordsOk = areValidCoords(candLat, candLng);
 
-    const trip = this.getTrip(tripId);
-    if (!trip) return false;
-
-    const exists = (trip.itinerary ?? []).some(day => day.date === trimmedDate);
-    if (exists) return false;
-
-    this.mutateTrip(tripId, t => {
-      const newDay: ItineraryDay = {
-        id: generateId(),
-        date: trimmedDate,
-        activities: [],
-      };
-      const itinerary = [...(t.itinerary ?? []), newDay].sort((a, b) =>
-        a.date.localeCompare(b.date),
-      );
-      return {...t, itinerary};
-    });
-    return true;
-  }
-
-  generateItineraryDaysFromDates(tripId: string): number {
-    const trip = this.getTrip(tripId);
-    if (!trip) return 0;
-
-    const allDates = generateDateRangeStrings(trip.startDate, trip.endDate);
-    if (allDates.length === 0) return 0;
-
-    const existingDates = new Set((trip.itinerary ?? []).map(d => d.date));
-    const missingDates = allDates.filter(d => !existingDates.has(d));
-    if (missingDates.length === 0) return 0;
-
-    this.mutateTrip(tripId, t => {
-      const created: ItineraryDay[] = missingDates.map(date => ({
-        id: generateId(),
-        date,
-        activities: [],
-      }));
-      const itinerary = [...(t.itinerary ?? []), ...created].sort((a, b) =>
-        a.date.localeCompare(b.date),
-      );
-      return {...t, itinerary};
-    });
-    this.showToast(
-      this.i18n.t('toast.generatedDays', {
-        count: missingDates.length,
-        unit:
-          missingDates.length === 1
-            ? this.i18n.t('toast.dayUnitOne')
-            : this.i18n.t('toast.dayUnitMany'),
-      }),
-    );
-    return missingDates.length;
-  }
-
-  removeItineraryDay(tripId: string, dayId: string): void {
-    const trip = this.getTrip(tripId);
-    const day = trip?.itinerary?.find(d => d.id === dayId);
-    if (!trip || !day) return;
-
-    this.pushUndoSnapshot(this.i18n.t('toast.dayLabel', {date: day.date}));
-    this.mutateTrip(tripId, t => ({
-      ...t,
-      itinerary: (t.itinerary ?? []).filter(d => d.id !== dayId),
-    }));
-    this.showToast(this.i18n.t('toast.removedDay', {date: day.date}), true);
-  }
-
-  addItineraryActivity(
-    tripId: string,
-    dayId: string,
-    activity: Omit<ItineraryActivity, 'id'>,
-  ): void {
-    const trimmedTitle = activity.title.trim();
-    if (!trimmedTitle) return;
-
-    this.mutateTrip(tripId, t => {
-      if (!t.itinerary) return t;
-      const newActivity: ItineraryActivity = {
-        id: generateId(),
-        title: trimmedTitle,
-        time: activity.time?.trim() || undefined,
-        description: activity.description?.trim() || undefined,
-        locationId: activity.locationId?.trim() || undefined,
-        ...normalizeActivityCoordinates(activity),
-      };
-      const itinerary = t.itinerary.map(day =>
-        day.id === dayId
-          ? {
-              ...day,
-              activities: [...day.activities, newActivity].sort(
-                compareActivitiesByTime,
-              ),
-            }
-          : day,
-      );
-      return {...t, itinerary};
-    });
-  }
-
-  updateItineraryActivity(
-    tripId: string,
-    dayId: string,
-    activityId: string,
-    patch: Partial<Omit<ItineraryActivity, 'id'>>,
-  ): void {
-    this.mutateTrip(tripId, t => {
-      if (!t.itinerary) return t;
-      const itinerary = t.itinerary.map(day => {
-        if (day.id !== dayId) return day;
-        const activities = day.activities
-          .map(act => {
-            if (act.id !== activityId) return act;
-            const nextTitle =
-              patch.title !== undefined ? patch.title.trim() : act.title;
-            if (!nextTitle) return act;
-
-            const updateCoords = 'lat' in patch || 'lng' in patch;
-            const candLat = 'lat' in patch ? patch.lat : act.lat;
-            const candLng = 'lng' in patch ? patch.lng : act.lng;
-            const validCoords = areValidCoords(candLat, candLng);
-
-            return {
-              ...act,
-              title: nextTitle,
-              time:
-                patch.time !== undefined
-                  ? patch.time.trim() || undefined
-                  : act.time,
-              description:
-                patch.description !== undefined
-                  ? patch.description.trim() || undefined
-                  : act.description,
-              locationId:
-                patch.locationId !== undefined
-                  ? patch.locationId.trim() || undefined
-                  : act.locationId,
-              placeName: updateCoords
-                ? validCoords
-                  ? ('placeName' in patch
-                      ? patch.placeName?.trim()
-                      : act.placeName) || undefined
+          return {
+            ...stop,
+            name: nextName,
+            lat: coordsOk ? candLat : stop.lat,
+            lng: coordsOk ? candLng : stop.lng,
+            countryCode:
+              'countryCode' in patch
+                ? patch.countryCode?.trim().toUpperCase() || undefined
+                : stop.countryCode,
+            countryName:
+              'countryName' in patch
+                ? patch.countryName?.trim() || undefined
+                : stop.countryName,
+            stay:
+              'stay' in patch
+                ? patch.stay
+                  ? reviveGeoPoint(patch.stay)
                   : undefined
-                : 'placeName' in patch
-                  ? patch.placeName?.trim() || undefined
-                  : act.placeName,
-              lat: updateCoords ? (validCoords ? candLat : undefined) : act.lat,
-              lng: updateCoords ? (validCoords ? candLng : undefined) : act.lng,
-            };
-          })
-          .sort(compareActivitiesByTime);
-        return {...day, activities};
-      });
-      return {...t, itinerary};
-    });
-  }
-
-  removeItineraryActivity(
-    tripId: string,
-    dayId: string,
-    activityId: string,
-  ): void {
-    const trip = this.getTrip(tripId);
-    const day = trip?.itinerary?.find(d => d.id === dayId);
-    const act = day?.activities.find(a => a.id === activityId);
-    if (!trip || !day || !act) return;
-
-    this.pushUndoSnapshot(`"${act.title}"`);
-    this.mutateTrip(tripId, t => ({
-      ...t,
-      itinerary: (t.itinerary ?? []).map(d =>
-        d.id === dayId
-          ? {
-              ...d,
-              activities: d.activities.filter(a => a.id !== activityId),
-            }
-          : d,
-      ),
-    }));
-    this.showToast(this.i18n.t('toast.removedItem', {name: act.title}), true);
-  }
-
-  reorderItineraryActivities(
-    tripId: string,
-    sourceDayId: string,
-    targetDayId: string,
-    previousIndex: number,
-    currentIndex: number,
-  ): void {
-    this.mutateTrip(tripId, t => {
-      const itinerary = t.itinerary;
-      if (!itinerary) return t;
-
-      const sourceDay = itinerary.find(d => d.id === sourceDayId);
-      const targetDay = itinerary.find(d => d.id === targetDayId);
-      if (!sourceDay || !targetDay) return t;
-      if (previousIndex < 0 || previousIndex >= sourceDay.activities.length) {
-        return t;
-      }
-
-      if (sourceDayId === targetDayId) {
-        if (
-          currentIndex < 0 ||
-          currentIndex >= sourceDay.activities.length ||
-          previousIndex === currentIndex
-        ) {
-          return t;
-        }
-        const activities = [...sourceDay.activities];
-        reorderArray(activities, previousIndex, currentIndex);
-        return {
-          ...t,
-          itinerary: itinerary.map(d =>
-            d.id === sourceDayId ? {...d, activities} : d,
-          ),
-        };
-      }
-
-      const sourceActivities = [...sourceDay.activities];
-      const [moved] = sourceActivities.splice(previousIndex, 1);
-      if (!moved) return t;
-
-      const targetActivities = [...targetDay.activities];
-      const safeTargetIndex = Math.max(
-        0,
-        Math.min(currentIndex, targetActivities.length),
-      );
-      targetActivities.splice(safeTargetIndex, 0, moved);
-
-      return {
-        ...t,
-        itinerary: itinerary.map(d => {
-          if (d.id === sourceDayId) return {...d, activities: sourceActivities};
-          if (d.id === targetDayId) return {...d, activities: targetActivities};
-          return d;
+                : stop.stay,
+          };
         }),
       };
     });
   }
 
-  shiftTripScheduleDates(tripId: string, deltaDays: number): number {
-    const safeDelta = Math.trunc(deltaDays);
-    if (!Number.isFinite(safeDelta) || safeDelta === 0) return 0;
-
+  removeStop(tripId: string, stopId: string): void {
     const trip = this.getTrip(tripId);
-    if (!trip) return 0;
+    const stop = trip?.stops.find(s => s.id === stopId);
+    if (!trip || !stop) return;
 
-    const itineraryCount = trip.itinerary?.length ?? 0;
-    const datedStopsCount = trip.locations.filter(
-      loc => Boolean(loc.arrivalDate) || Boolean(loc.departureDate),
-    ).length;
-    const totalShifted = itineraryCount + datedStopsCount;
-    if (totalShifted === 0) return 0;
-
-    const deltaLabel = this.i18n.formatDayDelta(safeDelta);
-    this.pushUndoSnapshot(
-      this.i18n.t('toast.shiftedSchedule', {delta: deltaLabel}),
-    );
-
-    this.mutateTrip(tripId, t => shiftTripDates(t, safeDelta));
-
-    this.showToast(
-      this.i18n.t('toast.shiftedSchedule', {delta: deltaLabel}),
-      true,
-    );
-    return totalShifted;
+    this.pushUndoSnapshot(`"${stop.name}"`);
+    this.mutateTrip(tripId, t => ({
+      ...t,
+      stops: t.stops.filter(s => s.id !== stopId),
+      legs: t.legs.filter(
+        leg => leg.fromStopId !== stopId && leg.toStopId !== stopId,
+      ),
+    }));
+    this.showToast(this.i18n.t('toast.removedStop', {name: stop.name}), true);
   }
 
-  updateTripWithScheduleShift(updatedTrip: Trip, deltaDays: number): number {
-    const safeDelta = Math.trunc(deltaDays);
-    const existing = this.getTrip(updatedTrip.id);
-    if (!existing) return 0;
-
-    const itineraryCount = updatedTrip.itinerary?.length ?? 0;
-    const datedStopsCount = updatedTrip.locations.filter(
-      loc => Boolean(loc.arrivalDate) || Boolean(loc.departureDate),
-    ).length;
-    const totalShifted = itineraryCount + datedStopsCount;
-
-    if (!Number.isFinite(safeDelta) || safeDelta === 0 || totalShifted === 0) {
-      this.updateTrip(updatedTrip);
-      return 0;
+  reorderStops(
+    tripId: string,
+    previousIndex: number,
+    currentIndex: number,
+  ): void {
+    const trip = this.getTrip(tripId);
+    if (!trip) return;
+    if (
+      previousIndex < 0 ||
+      currentIndex < 0 ||
+      previousIndex >= trip.stops.length ||
+      currentIndex >= trip.stops.length ||
+      previousIndex === currentIndex
+    ) {
+      return;
     }
 
-    const deltaLabel = this.i18n.formatDayDelta(safeDelta);
-    // Snapshot BEFORE updating startDate/endDate so Undo reverts the entire edit atomically
-    this.pushUndoSnapshot(
-      this.i18n.t('toast.shiftedSchedule', {delta: deltaLabel}),
-    );
+    const movedStop = trip.stops[previousIndex];
+    this.pushUndoSnapshot(`"${movedStop.name}"`);
+    this.mutateTrip(tripId, t => {
+      const nextStops = [...t.stops];
+      reorderArray(nextStops, previousIndex, currentIndex);
 
-    const normalized: Trip = {
-      ...shiftTripDates(updatedTrip, safeDelta),
-      name: updatedTrip.name.trim(),
-      description: updatedTrip.description.trim(),
-      updatedAt: new Date().toISOString(),
-    };
+      const adjacentPairs = new Set<string>();
+      for (let i = 1; i < nextStops.length; i++) {
+        adjacentPairs.add(`${nextStops[i - 1].id}->${nextStops[i].id}`);
+      }
+      const preservedLegs = t.legs.filter(leg =>
+        adjacentPairs.has(`${leg.fromStopId}->${leg.toStopId}`),
+      );
 
-    this.tripsSignal.update(trips =>
-      trips.map(t => (t.id === normalized.id ? normalized : t)),
-    );
-    this.storage.scheduleTripSave(normalized);
-    this.showToast(
-      this.i18n.t('toast.shiftedSchedule', {delta: deltaLabel}),
-      true,
-    );
-    return totalShifted;
+      return {
+        ...t,
+        stops: nextStops,
+        legs: preservedLegs,
+      };
+    });
+  }
+
+  setStopDayCount(tripId: string, stopId: string, targetCount: number): void {
+    if (!Number.isFinite(targetCount)) return;
+    const clamped = Math.min(MAX_STOP_DAYS, Math.max(0, Math.trunc(targetCount)));
+    const trip = this.getTrip(tripId);
+    const stop = trip?.stops.find(s => s.id === stopId);
+    if (!trip || !stop || clamped === stop.days.length) return;
+
+    if (clamped > stop.days.length) {
+      const extras = createBlankDays(clamped - stop.days.length);
+      this.mutateTrip(tripId, t => ({
+        ...t,
+        stops: t.stops.map(s =>
+          s.id === stopId ? {...s, days: [...s.days, ...extras]} : s,
+        ),
+      }));
+      return;
+    }
+
+    const rescuedActivities = stop.days
+      .slice(clamped)
+      .flatMap(day => day.activities);
+    this.pushUndoSnapshot(`"${stop.name}"`);
+    this.mutateTrip(tripId, t => ({
+      ...t,
+      stops: t.stops.map(s =>
+        s.id === stopId
+          ? {
+              ...s,
+              days: s.days.slice(0, clamped),
+              ideas:
+                rescuedActivities.length > 0
+                  ? [...s.ideas, ...rescuedActivities]
+                  : s.ideas,
+            }
+          : s,
+      ),
+    }));
+    if (rescuedActivities.length > 0) {
+      this.showToast(
+        this.i18n.t('ideas.movedToast', {count: rescuedActivities.length}),
+        true,
+      );
+    }
+  }
+
+  addDayToStop(tripId: string, stopId: string): StopDay | undefined {
+    let created: StopDay | undefined;
+    this.mutateTrip(tripId, t => {
+      if (!t.stops.some(s => s.id === stopId)) return t;
+      const newDay: StopDay = {id: generateId(), activities: []};
+      created = newDay;
+      return {
+        ...t,
+        stops: t.stops.map(stop =>
+          stop.id === stopId
+            ? {...stop, days: [...stop.days, newDay]}
+            : stop,
+        ),
+      };
+    });
+    return created;
+  }
+
+  addUnassignedDay(tripId: string): StopDay | undefined {
+    let created: StopDay | undefined;
+    this.mutateTrip(tripId, t => {
+      if (t.stops.length > 0) return t;
+      const newDay: StopDay = {id: generateId(), activities: []};
+      created = newDay;
+      return {
+        ...t,
+        unassignedDays: [...(t.unassignedDays ?? []), newDay],
+      };
+    });
+    return created;
+  }
+
+  removeDay(tripId: string, dayId: string): void {
+    const trip = this.getTrip(tripId);
+    if (!trip) return;
+
+    const schedule = deriveTripSchedule(trip);
+    const derived = schedule.dayById.get(dayId);
+    if (!derived) return;
+
+    const label =
+      derived.date ?? this.i18n.t('journey.dayNumber', {day: derived.dayNumber});
+    const rescued = derived.day.activities;
+
+    this.pushUndoSnapshot(this.i18n.t('toast.dayLabel', {date: label}));
+
+    if (derived.stop) {
+      const stopId = derived.stop.id;
+      this.mutateTrip(tripId, t => ({
+        ...t,
+        stops: t.stops.map(stop =>
+          stop.id === stopId
+            ? {
+                ...stop,
+                days: stop.days.filter(d => d.id !== dayId),
+                ideas: rescued.length > 0 ? [...stop.ideas, ...rescued] : stop.ideas,
+              }
+            : stop,
+        ),
+      }));
+      if (rescued.length > 0) {
+        this.showToast(
+          this.i18n.t('toast.removedDayRescued', {count: rescued.length}),
+          true,
+        );
+      } else {
+        this.showToast(this.i18n.t('toast.removedDayNumber', {label}), true);
+      }
+      return;
+    }
+
+    this.mutateTrip(tripId, t => {
+      const next = (t.unassignedDays ?? []).filter(d => d.id !== dayId);
+      return {
+        ...t,
+        unassignedDays: next.length > 0 ? next : undefined,
+      };
+    });
+    this.showToast(this.i18n.t('toast.removedDayNumber', {label}), true);
+  }
+
+  updateDayTitle(tripId: string, dayId: string, title: string): void {
+    const nextTitle = title.trim() || undefined;
+    this.mutateTrip(tripId, t => {
+      let updatedInStops = false;
+      const nextStops = t.stops.map(stop => {
+        if (!stop.days.some(d => d.id === dayId)) return stop;
+        updatedInStops = true;
+        return {
+          ...stop,
+          days: stop.days.map(day =>
+            day.id === dayId ? {...day, title: nextTitle} : day,
+          ),
+        };
+      });
+      if (updatedInStops) {
+        return {...t, stops: nextStops};
+      }
+      if (t.unassignedDays?.some(d => d.id === dayId)) {
+        return {
+          ...t,
+          unassignedDays: t.unassignedDays.map(day =>
+            day.id === dayId ? {...day, title: nextTitle} : day,
+          ),
+        };
+      }
+      return t;
+    });
+  }
+
+  // --- Route Legs (v3) ---
+  upsertRouteLeg(
+    tripId: string,
+    fromStopId: string,
+    toStopId: string,
+    patch: Partial<Omit<RouteLeg, 'id' | 'fromStopId' | 'toStopId'>>,
+  ): RouteLeg | undefined {
+    if (fromStopId === toStopId) return undefined;
+
+    let result: RouteLeg | undefined;
+    this.mutateTrip(tripId, t => {
+      const hasFrom = t.stops.some(s => s.id === fromStopId);
+      const hasTo = t.stops.some(s => s.id === toStopId);
+      if (!hasFrom || !hasTo) return t;
+
+      const existing = t.legs.find(
+        leg => leg.fromStopId === fromStopId && leg.toStopId === toStopId,
+      );
+
+      const mergedFields: Omit<RouteLeg, 'id' | 'fromStopId' | 'toStopId'> = {
+        mode: 'mode' in patch ? patch.mode || undefined : existing?.mode,
+        departureTime:
+          'departureTime' in patch
+            ? patch.departureTime?.trim() || undefined
+            : existing?.departureTime,
+        durationMinutes:
+          'durationMinutes' in patch
+            ? reviveDurationMinutes(patch.durationMinutes)
+            : existing?.durationMinutes,
+        carrier:
+          'carrier' in patch
+            ? patch.carrier?.trim() || undefined
+            : existing?.carrier,
+        notes:
+          'notes' in patch
+            ? patch.notes?.trim() || undefined
+            : existing?.notes,
+        documentId:
+          'documentId' in patch
+            ? patch.documentId?.trim() || undefined
+            : existing?.documentId,
+        expenseId:
+          'expenseId' in patch
+            ? patch.expenseId?.trim() || undefined
+            : existing?.expenseId,
+      };
+
+      if (!hasAnyLegField(mergedFields)) {
+        result = undefined;
+        if (!existing) return t;
+        return {
+          ...t,
+          legs: t.legs.filter(leg => leg.id !== existing.id),
+        };
+      }
+
+      if (existing) {
+        const updated: RouteLeg = {
+          ...existing,
+          ...mergedFields,
+        };
+        result = updated;
+        return {
+          ...t,
+          legs: t.legs.map(leg => (leg.id === existing.id ? updated : leg)),
+        };
+      }
+
+      const created: RouteLeg = {
+        id: generateId(),
+        fromStopId,
+        toStopId,
+        ...mergedFields,
+      };
+      result = created;
+      return {
+        ...t,
+        legs: [...t.legs, created],
+      };
+    });
+
+    return result;
+  }
+
+  // --- Activities & Ideas (v3) ---
+  addActivity(
+    tripId: string,
+    container: ActivityContainer,
+    activity: Omit<ItineraryActivity, 'id'>,
+  ): ItineraryActivity | undefined {
+    const trimmedTitle = activity.title.trim();
+    if (!trimmedTitle) return undefined;
+
+    let created: ItineraryActivity | undefined;
+    this.mutateTrip(tripId, t => {
+      const current = readContainerActivities(t, container);
+      if (!current) return t;
+
+      const newActivity: ItineraryActivity = {
+        id: generateId(),
+        title: trimmedTitle,
+        category: (activity.category ?? 'activity') as ActivityCategory,
+        time: activity.time?.trim() || undefined,
+        durationMinutes: reviveDurationMinutes(activity.durationMinutes),
+        notes: activity.notes?.trim() || undefined,
+        place: activity.place ? reviveGeoPoint(activity.place) : undefined,
+        documentId: activity.documentId?.trim() || undefined,
+        expenseId: activity.expenseId?.trim() || undefined,
+      };
+      created = newActivity;
+
+      const nextList =
+        container.kind === 'day'
+          ? insertActivityByTime(current, newActivity)
+          : [...current, newActivity];
+
+      return writeContainerActivities(t, container, nextList);
+    });
+
+    return created;
+  }
+
+  updateActivity(
+    tripId: string,
+    container: ActivityContainer,
+    activityId: string,
+    patch: Partial<Omit<ItineraryActivity, 'id'>>,
+  ): void {
+    this.mutateTrip(tripId, t => {
+      const current = readContainerActivities(t, container);
+      if (!current) return t;
+
+      const index = current.findIndex(act => act.id === activityId);
+      if (index === -1) return t;
+
+      const existing = current[index];
+      const nextTitle =
+        patch.title !== undefined ? patch.title.trim() : existing.title;
+      if (!nextTitle) return t;
+
+      const nextTime =
+        'time' in patch ? patch.time?.trim() || undefined : existing.time;
+
+      const updated: ItineraryActivity = {
+        ...existing,
+        title: nextTitle,
+        category: patch.category ?? existing.category,
+        time: nextTime,
+        durationMinutes:
+          'durationMinutes' in patch
+            ? reviveDurationMinutes(patch.durationMinutes)
+            : existing.durationMinutes,
+        notes:
+          'notes' in patch ? patch.notes?.trim() || undefined : existing.notes,
+        place:
+          'place' in patch
+            ? patch.place
+              ? reviveGeoPoint(patch.place)
+              : undefined
+            : existing.place,
+        documentId:
+          'documentId' in patch
+            ? patch.documentId?.trim() || undefined
+            : existing.documentId,
+        expenseId:
+          'expenseId' in patch
+            ? patch.expenseId?.trim() || undefined
+            : existing.expenseId,
+      };
+
+      const shouldRelocateByTime =
+        container.kind === 'day' &&
+        'time' in patch &&
+        nextTime !== undefined &&
+        nextTime !== existing.time;
+
+      if (shouldRelocateByTime) {
+        const without = current.filter(act => act.id !== activityId);
+        return writeContainerActivities(
+          t,
+          container,
+          insertActivityByTime(without, updated),
+        );
+      }
+
+      const nextList = [...current];
+      nextList[index] = updated;
+      return writeContainerActivities(t, container, nextList);
+    });
+  }
+
+  sortDayActivitiesByTime(tripId: string, dayId: string): void {
+    const trip = this.getTrip(tripId);
+    if (!trip) return;
+
+    const container: ActivityContainer = {kind: 'day', dayId};
+    const current = readContainerActivities(trip, container);
+    if (!current || current.length < 2) return;
+
+    const sorted = [...current].sort(compareActivitiesByTime);
+    const changed = sorted.some((item, idx) => item.id !== current[idx].id);
+    if (!changed) return;
+
+    const derived = deriveTripSchedule(trip).dayById.get(dayId);
+    const label =
+      derived?.date ??
+      this.i18n.t('journey.dayNumber', {day: derived?.dayNumber ?? 1});
+    this.pushUndoSnapshot(this.i18n.t('toast.dayLabel', {date: label}));
+    this.mutateTrip(tripId, t => writeContainerActivities(t, container, sorted));
+    this.showToast(this.i18n.t('toast.sortedDayActivities'), true);
+  }
+
+  removeActivity(
+    tripId: string,
+    container: ActivityContainer,
+    activityId: string,
+  ): void {
+    const trip = this.getTrip(tripId);
+    if (!trip) return;
+    const current = readContainerActivities(trip, container);
+    const act = current?.find(a => a.id === activityId);
+    if (!current || !act) return;
+
+    this.pushUndoSnapshot(`"${act.title}"`);
+    this.mutateTrip(tripId, t => {
+      const list = readContainerActivities(t, container);
+      if (!list) return t;
+      return writeContainerActivities(
+        t,
+        container,
+        list.filter(a => a.id !== activityId),
+      );
+    });
+    this.showToast(this.i18n.t('toast.removedItem', {name: act.title}), true);
+  }
+
+  moveActivity(
+    tripId: string,
+    source: ActivityContainer,
+    target: ActivityContainer,
+    previousIndex: number,
+    currentIndex: number,
+  ): void {
+    this.mutateTrip(tripId, t => {
+      const sourceList = readContainerActivities(t, source);
+      const targetList = readContainerActivities(t, target);
+      if (!sourceList || !targetList) return t;
+      if (previousIndex < 0 || previousIndex >= sourceList.length) return t;
+
+      if (isSameContainer(source, target)) {
+        if (
+          currentIndex < 0 ||
+          currentIndex >= sourceList.length ||
+          previousIndex === currentIndex
+        ) {
+          return t;
+        }
+        const reordered = [...sourceList];
+        reorderArray(reordered, previousIndex, currentIndex);
+        return writeContainerActivities(t, source, reordered);
+      }
+
+      const nextSource = [...sourceList];
+      const [moved] = nextSource.splice(previousIndex, 1);
+      if (!moved) return t;
+
+      // Preserve time & durationMinutes even when parking an activity inside stop.ideas
+      const nextTarget = [...targetList];
+      const safeTargetIndex = Math.max(
+        0,
+        Math.min(currentIndex, nextTarget.length),
+      );
+      nextTarget.splice(safeTargetIndex, 0, moved);
+
+      const afterSource = writeContainerActivities(t, source, nextSource);
+      return writeContainerActivities(afterSource, target, nextTarget);
+    });
   }
 
   // --- Packing List ---
@@ -702,7 +1044,7 @@ export class TripService {
         category: item.category.trim() || 'Other',
         id: generateId(),
       };
-      return {...t, packingList: [...(t.packingList ?? []), newItem]};
+      return {...t, packingList: [...t.packingList, newItem]};
     });
   }
 
@@ -714,7 +1056,7 @@ export class TripService {
     if (!trip) return 0;
 
     const existingNames = new Set(
-      (trip.packingList ?? []).map(item => item.name.trim().toLowerCase()),
+      trip.packingList.map(item => item.name.trim().toLowerCase()),
     );
     const toAdd: PackingItem[] = [];
     for (const raw of items) {
@@ -733,7 +1075,7 @@ export class TripService {
     if (toAdd.length === 0) return 0;
     this.mutateTrip(tripId, t => ({
       ...t,
-      packingList: [...(t.packingList ?? []), ...toAdd],
+      packingList: [...t.packingList, ...toAdd],
     }));
     return toAdd.length;
   }
@@ -743,44 +1085,38 @@ export class TripService {
     itemId: string,
     patch: Partial<Pick<PackingItem, 'name' | 'category' | 'packed'>>,
   ): void {
-    this.mutateTrip(tripId, t => {
-      if (!t.packingList) return t;
-      return {
-        ...t,
-        packingList: t.packingList.map(item => {
-          if (item.id !== itemId) return item;
-          const nextName =
-            patch.name !== undefined ? patch.name.trim() : item.name;
-          if (!nextName) return item;
-          return {
-            ...item,
-            name: nextName,
-            category:
-              patch.category !== undefined
-                ? patch.category.trim() || 'Other'
-                : item.category,
-            packed: patch.packed !== undefined ? patch.packed : item.packed,
-          };
-        }),
-      };
-    });
+    this.mutateTrip(tripId, t => ({
+      ...t,
+      packingList: t.packingList.map(item => {
+        if (item.id !== itemId) return item;
+        const nextName =
+          patch.name !== undefined ? patch.name.trim() : item.name;
+        if (!nextName) return item;
+        return {
+          ...item,
+          name: nextName,
+          category:
+            patch.category !== undefined
+              ? patch.category.trim() || 'Other'
+              : item.category,
+          packed: patch.packed !== undefined ? patch.packed : item.packed,
+        };
+      }),
+    }));
   }
 
   togglePackingItem(tripId: string, itemId: string): void {
-    this.mutateTrip(tripId, t => {
-      if (!t.packingList) return t;
-      return {
-        ...t,
-        packingList: t.packingList.map(item =>
-          item.id === itemId ? {...item, packed: !item.packed} : item,
-        ),
-      };
-    });
+    this.mutateTrip(tripId, t => ({
+      ...t,
+      packingList: t.packingList.map(item =>
+        item.id === itemId ? {...item, packed: !item.packed} : item,
+      ),
+    }));
   }
 
   resetPackingList(tripId: string): void {
     this.mutateTrip(tripId, t => {
-      if (!t.packingList?.length) return t;
+      if (!t.packingList.length) return t;
       return {
         ...t,
         packingList: t.packingList.map(item => ({...item, packed: false})),
@@ -792,7 +1128,7 @@ export class TripService {
   clearPackedItems(tripId: string): void {
     const trip = this.getTrip(tripId);
     const packedCount =
-      trip?.packingList?.filter(item => item.packed).length ?? 0;
+      trip?.packingList.filter(item => item.packed).length ?? 0;
     if (!trip || packedCount === 0) return;
 
     this.pushUndoSnapshot(
@@ -800,7 +1136,7 @@ export class TripService {
     );
     this.mutateTrip(tripId, t => ({
       ...t,
-      packingList: (t.packingList ?? []).filter(item => !item.packed),
+      packingList: t.packingList.filter(item => !item.packed),
     }));
     this.showToast(
       this.i18n.t('toast.clearedPacked', {
@@ -816,13 +1152,13 @@ export class TripService {
 
   removePackingItem(tripId: string, itemId: string): void {
     const trip = this.getTrip(tripId);
-    const item = trip?.packingList?.find(i => i.id === itemId);
+    const item = trip?.packingList.find(i => i.id === itemId);
     if (!trip || !item) return;
 
     this.pushUndoSnapshot(`"${item.name}"`);
     this.mutateTrip(tripId, t => ({
       ...t,
-      packingList: (t.packingList ?? []).filter(i => i.id !== itemId),
+      packingList: t.packingList.filter(i => i.id !== itemId),
     }));
     this.showToast(this.i18n.t('toast.removedItem', {name: item.name}), true);
   }
@@ -837,12 +1173,7 @@ export class TripService {
     patch: {total?: number; currency?: string; travelers?: number},
   ): void {
     this.mutateTrip(tripId, t => {
-      const currentBudget = t.budget ?? {
-        total: 0,
-        expenses: [],
-        currency: DEFAULT_CURRENCY,
-        travelers: 1,
-      };
+      const currentBudget = t.budget;
       const nextTotal =
         patch.total !== undefined
           ? Number.isFinite(Number(patch.total))
@@ -888,12 +1219,7 @@ export class TripService {
     if (!Number.isFinite(amount) || amount <= 0 || !trimmedDesc) return;
 
     this.mutateTrip(tripId, t => {
-      const budget = t.budget ?? {
-        total: 0,
-        expenses: [],
-        currency: DEFAULT_CURRENCY,
-        travelers: 1,
-      };
+      const budget = t.budget;
       const homeCurrency = budget.currency || DEFAULT_CURRENCY;
       const rawCurrency = expense.currency?.trim().toUpperCase();
       const isForeign =
@@ -930,7 +1256,6 @@ export class TripService {
     patch: Partial<Omit<Expense, 'id'>>,
   ): void {
     this.mutateTrip(tripId, t => {
-      if (!t.budget) return t;
       const homeCurrency = t.budget.currency || DEFAULT_CURRENCY;
       return {
         ...t,
@@ -986,17 +1311,17 @@ export class TripService {
 
   removeTripExpense(tripId: string, expenseId: string): void {
     const trip = this.getTrip(tripId);
-    const expense = trip?.budget?.expenses.find(e => e.id === expenseId);
+    const expense = trip?.budget.expenses.find(e => e.id === expenseId);
     if (!trip || !expense) return;
 
     this.pushUndoSnapshot(`"${expense.description}"`);
     this.mutateTrip(tripId, t => {
-      if (!t.budget) return t;
+      const cleaned = clearTripRef(t, 'expenseId', expenseId);
       return {
-        ...t,
+        ...cleaned,
         budget: {
-          ...t.budget,
-          expenses: t.budget.expenses.filter(e => e.id !== expenseId),
+          ...cleaned.budget,
+          expenses: cleaned.budget.expenses.filter(e => e.id !== expenseId),
         },
       };
     });
@@ -1031,7 +1356,7 @@ export class TripService {
             : undefined,
         id: generateId(),
       };
-      return {...t, documents: [...(t.documents ?? []), newDoc]};
+      return {...t, documents: [...t.documents, newDoc]};
     });
   }
 
@@ -1040,71 +1365,71 @@ export class TripService {
     docId: string,
     patch: Partial<Omit<TripDocument, 'id'>>,
   ): void {
-    this.mutateTrip(tripId, t => {
-      if (!t.documents) return t;
-      return {
-        ...t,
-        documents: t.documents.map(doc => {
-          if (doc.id !== docId) return doc;
-          const nextTitle =
-            patch.title !== undefined ? patch.title.trim() : doc.title;
-          if (!nextTitle) return doc;
+    this.mutateTrip(tripId, t => ({
+      ...t,
+      documents: t.documents.map(doc => {
+        if (doc.id !== docId) return doc;
+        const nextTitle =
+          patch.title !== undefined ? patch.title.trim() : doc.title;
+        if (!nextTitle) return doc;
 
-          const updateMedia = 'mediaId' in patch;
-          const nextMediaId = updateMedia
-            ? patch.mediaId?.trim() || undefined
-            : doc.mediaId;
-          const hasMedia = Boolean(nextMediaId);
+        const updateMedia = 'mediaId' in patch;
+        const nextMediaId = updateMedia
+          ? patch.mediaId?.trim() || undefined
+          : doc.mediaId;
+        const hasMedia = Boolean(nextMediaId);
 
-          return {
-            ...doc,
-            title: nextTitle,
-            type: patch.type ?? doc.type,
-            referenceNumber:
-              patch.referenceNumber !== undefined
-                ? patch.referenceNumber.trim() || undefined
-                : doc.referenceNumber,
-            url:
-              patch.url !== undefined ? sanitizeHttpUrl(patch.url) : doc.url,
-            notes:
-              patch.notes !== undefined
-                ? patch.notes.trim() || undefined
-                : doc.notes,
-            mediaId: nextMediaId,
-            fileName: updateMedia
-              ? hasMedia
-                ? patch.fileName?.trim() || undefined
-                : undefined
-              : doc.fileName,
-            mimeType: updateMedia
-              ? hasMedia
-                ? patch.mimeType?.trim() || undefined
-                : undefined
-              : doc.mimeType,
-            sizeBytes: updateMedia
-              ? hasMedia &&
-                typeof patch.sizeBytes === 'number' &&
-                Number.isFinite(patch.sizeBytes) &&
-                patch.sizeBytes > 0
-                ? patch.sizeBytes
-                : undefined
-              : doc.sizeBytes,
-          };
-        }),
-      };
-    });
+        return {
+          ...doc,
+          title: nextTitle,
+          type: patch.type ?? doc.type,
+          referenceNumber:
+            patch.referenceNumber !== undefined
+              ? patch.referenceNumber.trim() || undefined
+              : doc.referenceNumber,
+          url:
+            patch.url !== undefined ? sanitizeHttpUrl(patch.url) : doc.url,
+          notes:
+            patch.notes !== undefined
+              ? patch.notes.trim() || undefined
+              : doc.notes,
+          mediaId: nextMediaId,
+          fileName: updateMedia
+            ? hasMedia
+              ? patch.fileName?.trim() || undefined
+              : undefined
+            : doc.fileName,
+          mimeType: updateMedia
+            ? hasMedia
+              ? patch.mimeType?.trim() || undefined
+              : undefined
+            : doc.mimeType,
+          sizeBytes: updateMedia
+            ? hasMedia &&
+              typeof patch.sizeBytes === 'number' &&
+              Number.isFinite(patch.sizeBytes) &&
+              patch.sizeBytes > 0
+              ? patch.sizeBytes
+              : undefined
+            : doc.sizeBytes,
+        };
+      }),
+    }));
   }
 
   removeTripDocument(tripId: string, docId: string): void {
     const trip = this.getTrip(tripId);
-    const doc = trip?.documents?.find(d => d.id === docId);
+    const doc = trip?.documents.find(d => d.id === docId);
     if (!trip || !doc) return;
 
     this.pushUndoSnapshot(`"${doc.title}"`);
-    this.mutateTrip(tripId, t => ({
-      ...t,
-      documents: (t.documents ?? []).filter(d => d.id !== docId),
-    }));
+    this.mutateTrip(tripId, t => {
+      const cleaned = clearTripRef(t, 'documentId', docId);
+      return {
+        ...cleaned,
+        documents: cleaned.documents.filter(d => d.id !== docId),
+      };
+    });
     this.showToast(this.i18n.t('toast.removedDoc', {name: doc.title}), true);
   }
 
@@ -1387,11 +1712,10 @@ export class TripService {
     if (targetTripId) {
       const target = this.getTrip(targetTripId);
       if (!target) return undefined;
-      this.addLocation(targetTripId, {
+      this.addStop(targetTripId, {
         name: item.name,
         lat: item.lat,
         lng: item.lng,
-        order: target.locations.length,
       });
       this.showToast(
         this.i18n.t('toast.addedToTrip', {
@@ -1402,21 +1726,22 @@ export class TripService {
       return this.getTrip(targetTripId);
     }
 
-    const tripName = item.name.split(',')[0].trim() || item.name;
+    const tripName = item.name.split(/[,，]/)[0].trim() || item.name;
+    const starterStop: TripStop = {
+      id: generateId(),
+      name: item.name,
+      lat: item.lat,
+      lng: item.lng,
+      days: createBlankDays(DEFAULT_INITIAL_DAYS),
+      ideas: [],
+    };
     const created = this.addTrip({
       name: tripName,
       description: this.i18n.t('trip.plannedFromList', {listName: list.name}),
       status: 'planned',
       color: list.color || '#d95d39',
-      locations: [
-        {
-          id: generateId(),
-          name: item.name,
-          lat: item.lat,
-          lng: item.lng,
-          order: 0,
-        },
-      ],
+      stops: [starterStop],
+      legs: [],
       notes: item.notes ?? '',
       links: [],
       photos: [],
@@ -1430,7 +1755,7 @@ export class TripService {
     this.storage.flush();
     return JSON.stringify(
       {
-        version: 2,
+        version: 3,
         exportedAt: new Date().toISOString(),
         trips: this.tripsSignal(),
         bucketLists: this.bucketListsSignal(),

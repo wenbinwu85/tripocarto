@@ -1,5 +1,3 @@
-import {Location} from '../models/trip.model';
-
 const ISO_COUNTRY_CODE_RE = /^[A-Z]{2}$/;
 
 const COUNTRY_NAME_TO_ISO: Record<string, string> = {
@@ -48,7 +46,11 @@ const COUNTRY_NAME_TO_ISO: Record<string, string> = {
   新加坡: 'SG',
 };
 
-export function resolveCountryIsoCode(loc: Location): string | null {
+export function resolveCountryIsoCode(loc: {
+  name: string;
+  countryCode?: string;
+  countryName?: string;
+}): string | null {
   const direct = loc.countryCode?.trim().toUpperCase();
   if (direct && ISO_COUNTRY_CODE_RE.test(direct)) {
     return direct;

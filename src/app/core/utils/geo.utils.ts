@@ -1,5 +1,3 @@
-import {Location} from '../models/trip.model';
-
 const EARTH_RADIUS_KM = 6371;
 
 function toRadians(deg: number): number {
@@ -27,14 +25,15 @@ export function haversineDistanceKm(
 }
 
 /**
- * Sums consecutive Haversine leg distances across stops sorted by order.
+ * Sums consecutive Haversine leg distances across points in array order.
  */
-export function calculateRouteDistanceKm(locations: Location[]): number {
-  if (locations.length < 2) return 0;
-  const sorted = [...locations].sort((a, b) => a.order - b.order);
+export function calculateRouteDistanceKm(
+  points: readonly {lat: number; lng: number}[],
+): number {
+  if (points.length < 2) return 0;
   let total = 0;
-  for (let i = 1; i < sorted.length; i++) {
-    total += haversineDistanceKm(sorted[i - 1], sorted[i]);
+  for (let i = 1; i < points.length; i++) {
+    total += haversineDistanceKm(points[i - 1], points[i]);
   }
   return total;
 }

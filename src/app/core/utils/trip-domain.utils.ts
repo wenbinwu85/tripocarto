@@ -1,11 +1,13 @@
 import {
   DEFAULT_CURRENCY,
   ItineraryActivity,
+  RouteLeg,
+  StopDay,
   Trip,
   TripBudget,
+  TripStop,
 } from '../models/trip.model';
-import {shiftDateString} from './date.utils';
-import {generateId, normalizeLocations} from './trip-reviver.utils';
+import {generateId} from './trip-reviver.utils';
 
 export function clampTravelers(value: unknown, fallback = 1): number {
   const num = Number(value);
@@ -48,82 +50,80 @@ export function areValidCoords(
   );
 }
 
-export function normalizeActivityCoordinates(
-  source: Pick<ItineraryActivity, 'placeName' | 'lat' | 'lng'>,
-): {placeName?: string; lat?: number; lng?: number} {
-  const valid =
-    typeof source.lat === 'number' &&
-    Number.isFinite(source.lat) &&
-    source.lat >= -90 &&
-    source.lat <= 90 &&
-    typeof source.lng === 'number' &&
-    Number.isFinite(source.lng) &&
-    source.lng >= -180 &&
-    source.lng <= 180;
-  return {
-    placeName: valid ? source.placeName?.trim() || undefined : undefined,
-    lat: valid ? source.lat : undefined,
-    lng: valid ? source.lng : undefined,
-  };
-}
-
-export function shiftTripDates(trip: Trip, deltaDays: number): Trip {
-  return {
-    ...trip,
-    itinerary: (trip.itinerary ?? [])
-      .map(day => ({
-        ...day,
-        date: shiftDateString(day.date, deltaDays) ?? day.date,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date)),
-    locations: normalizeLocations(
-      trip.locations.map(loc => ({
-        ...loc,
-        arrivalDate: shiftDateString(loc.arrivalDate, deltaDays),
-        departureDate: shiftDateString(loc.departureDate, deltaDays),
-      })),
-    ),
-  };
-}
-
+/**
+ * Deep-clones a v3 Trip with fresh IDs across all entities and remaps
+ * RouteLeg stop references plus documentId and expenseId links everywhere.
+ */
 export function cloneTripAsCopy(
   source: Trip,
   copySuffix: string,
   nowIso: string,
 ): Trip {
-  const locationIdMap = new Map<string, string>();
-  const clonedLocations = normalizeLocations(source.locations).map(loc => {
+  const docIdMap = new Map<string, string>();
+  const clonedDocs = source.documents.map(doc => {
     const nextId = generateId();
-    locationIdMap.set(loc.id, nextId);
-    return {...loc, id: nextId};
+    docIdMap.set(doc.id, nextId);
+    return {...doc, id: nextId};
   });
 
-  const clonedItinerary = (source.itinerary ?? []).map(day => ({
-    id: generateId(),
-    date: day.date,
-    activities: day.activities.map(act => ({
-      ...act,
-      id: generateId(),
-      locationId: act.locationId
-        ? locationIdMap.get(act.locationId)
-        : undefined,
-    })),
-  }));
+  const expenseIdMap = new Map<string, string>();
+  const clonedExpenses = source.budget.expenses.map(exp => {
+    const nextId = generateId();
+    expenseIdMap.set(exp.id, nextId);
+    return {...exp, id: nextId};
+  });
 
-  const clonedPacking = (source.packingList ?? []).map(item => ({
+  const cloneActivity = (act: ItineraryActivity): ItineraryActivity => ({
+    ...act,
+    id: generateId(),
+    place: act.place ? {...act.place} : undefined,
+    documentId: act.documentId ? docIdMap.get(act.documentId) : undefined,
+    expenseId: act.expenseId ? expenseIdMap.get(act.expenseId) : undefined,
+  });
+
+  const cloneStopDay = (day: StopDay): StopDay => ({
+    id: generateId(),
+    title: day.title,
+    activities: day.activities.map(cloneActivity),
+  });
+
+  const stopIdMap = new Map<string, string>();
+  const clonedStops: TripStop[] = source.stops.map(stop => {
+    const nextId = generateId();
+    stopIdMap.set(stop.id, nextId);
+    return {
+      ...stop,
+      id: nextId,
+      stay: stop.stay ? {...stop.stay} : undefined,
+      days: stop.days.map(cloneStopDay),
+      ideas: stop.ideas.map(cloneActivity),
+    };
+  });
+
+  const clonedLegs: RouteLeg[] = [];
+  for (const leg of source.legs) {
+    const mappedFrom = stopIdMap.get(leg.fromStopId);
+    const mappedTo = stopIdMap.get(leg.toStopId);
+    if (!mappedFrom || !mappedTo) continue;
+    clonedLegs.push({
+      ...leg,
+      id: generateId(),
+      fromStopId: mappedFrom,
+      toStopId: mappedTo,
+      documentId: leg.documentId ? docIdMap.get(leg.documentId) : undefined,
+      expenseId: leg.expenseId ? expenseIdMap.get(leg.expenseId) : undefined,
+    });
+  }
+
+  const clonedUnassignedDays =
+    clonedStops.length === 0 && source.unassignedDays?.length
+      ? source.unassignedDays.map(cloneStopDay)
+      : undefined;
+
+  const clonedPacking = source.packingList.map(item => ({
     ...item,
     id: generateId(),
     packed: false,
-  }));
-
-  const clonedExpenses = (source.budget?.expenses ?? []).map(exp => ({
-    ...exp,
-    id: generateId(),
-  }));
-
-  const clonedDocs = (source.documents ?? []).map(doc => ({
-    ...doc,
-    id: generateId(),
   }));
 
   const clonedLinks = source.links.map(link => ({...link, id: generateId()}));
@@ -139,14 +139,15 @@ export function cloneTripAsCopy(
     status: 'planned',
     createdAt: nowIso,
     updatedAt: nowIso,
-    locations: clonedLocations,
-    itinerary: clonedItinerary,
+    stops: clonedStops,
+    legs: clonedLegs,
+    unassignedDays: clonedUnassignedDays,
     packingList: clonedPacking,
     budget: {
-      total: source.budget?.total ?? 0,
+      total: source.budget.total,
       expenses: clonedExpenses,
-      currency: source.budget?.currency || DEFAULT_CURRENCY,
-      travelers: clampTravelers(source.budget?.travelers ?? 1),
+      currency: source.budget.currency || DEFAULT_CURRENCY,
+      travelers: clampTravelers(source.budget.travelers ?? 1),
     },
     documents: clonedDocs,
     links: clonedLinks,
@@ -162,7 +163,7 @@ export function collectReferencedMediaIdsFromTrips(
     for (const photo of trip.photos) {
       if (photo.mediaId) target.add(photo.mediaId);
     }
-    for (const doc of trip.documents ?? []) {
+    for (const doc of trip.documents) {
       if (doc.mediaId) target.add(doc.mediaId);
     }
   }
