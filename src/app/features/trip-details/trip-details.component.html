@@ -5,6 +5,7 @@
       <div class="absolute inset-0 z-0">
         <app-map
           [trips]="mapTrips()"
+          [bucketLists]="visibleTripBucketLists()"
           [focusedTripId]="currentTrip.id"
           [fitPadding]="mapFitPadding()"
           [focusedCoordinate]="focusedStopCoordinate()"
@@ -19,6 +20,7 @@
           (stopMarkerSelect)="onStopMarkerSelect($event)"
           (stopAddActivity)="onStopAddActivity($event)"
           (activityMarkerSelect)="onActivityMarkerSelect($event)"
+          (bucketItemPromote)="onBucketItemPromote($event)"
           (centerChange)="onMapCenterChange($event)"
         ></app-map>
       </div>
@@ -278,6 +280,8 @@
                   [trip]="currentTrip"
                   [schedule]="currentSchedule"
                   [showActivityPins]="showActivityPinsOnMap()"
+                  [showBucketOverlay]="showBucketOverlay()"
+                  [hasUnvisitedBucketItems]="hasUnvisitedBucketItems()"
                   [activeDayId]="activeItineraryDayId()"
                   [highlightedStopIds]="highlightedStopIds()"
                   [expandedStopIds]="expandedStopIds()"
@@ -285,6 +289,7 @@
                   [capturedPin]="capturedPin()"
                   [openQuickAddRequest]="openQuickAddRequest()"
                   (showActivityPinsChange)="showActivityPinsOnMap.set($event)"
+                  (showBucketOverlayChange)="showBucketOverlay.set($event)"
                   (activeDayIdChange)="activeItineraryDayId.set($event)"
                   (toggleStopExpand)="onToggleStopExpand($event)"
                   (focusStop)="focusStopOnMap($event)"

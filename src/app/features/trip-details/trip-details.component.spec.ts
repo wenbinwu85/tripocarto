@@ -6,13 +6,14 @@ import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {Trip} from '../../core/models/trip.model';
+import {BucketList, Trip} from '../../core/models/trip.model';
 import {GeocodingService} from '../../core/services/geocoding.service';
 import {I18nService} from '../../core/services/i18n.service';
 import {TripService} from '../../core/services/trip.service';
 import {HeaderActionsComponent} from '../../shared/components/header-actions/header-actions.component';
 import {
   type ActivityMarkerSelectEvent,
+  type BucketItemPromoteEvent,
   type DraftPin,
   type FocusedCoordinate,
   MapComponent,
@@ -27,6 +28,7 @@ import {TripDetailsComponent} from './trip-details.component';
 })
 class StubMapComponent {
   readonly trips = input<Trip[]>([]);
+  readonly bucketLists = input<BucketList[]>([]);
   readonly focusedTripId = input<string | null>(null);
   readonly fitPadding = input<MapFitPadding>({
     topLeft: [50, 50],
@@ -45,6 +47,7 @@ class StubMapComponent {
   readonly stopMarkerSelect = output<string>();
   readonly stopAddActivity = output<string>();
   readonly activityMarkerSelect = output<ActivityMarkerSelectEvent>();
+  readonly bucketItemPromote = output<BucketItemPromoteEvent>();
   readonly centerChange = output<{lat: number; lng: number}>();
 }
 
@@ -648,5 +651,157 @@ describe('TripDetailsComponent (v3)', () => {
     expect(fixture.componentInstance.editingPhotoId()).toBeNull();
     expect(fixture.componentInstance.showEditNotesModal()).toBe(false);
     expect(fixture.componentInstance.showEditTripModal()).toBe(false);
+  });
+
+  it('defaults Bucket overlay to off, hides toggle without unvisited items, filters to unvisited items without empty lists when toggled on, handles add-stop/add-idea promotions, and resets on tripId change', () => {
+    const i18n = TestBed.inject(I18nService);
+    const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
+      .componentInstance as StubMapComponent;
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Remove seeded default bucket lists to verify empty/visited-only hiding
+    for (const existing of [...tripService.bucketLists()]) {
+      tripService.deleteBucketList(existing.id);
+    }
+    const visitedOnlyList = tripService.addBucketList('Done List', '#0d9488')!;
+    tripService.addBucketListItem(visitedOnlyList.id, {
+      name: 'Already Seen',
+      lat: 35.7,
+      lng: 139.7,
+      visited: true,
+    });
+    tripService.addBucketList('Empty List', '#64748b');
+    fixture.detectChanges();
+
+    expect(
+      el.querySelector(
+        `button[aria-label="${i18n.t('nav.toggleBucketPinsTitle')}"]`,
+      ),
+    ).toBeNull();
+
+    // Seed mixed list with unvisited + visited items
+    const mixedList = tripService.addBucketList('Japan Picks', '#d97706')!;
+    const unvisitedStopItem = tripService.addBucketListItem(mixedList.id, {
+      name: 'Kyoto, Japan',
+      lat: 35.0116,
+      lng: 135.7681,
+      countryCode: 'JP',
+      countryName: 'Japan',
+      category: 'sight',
+    })!;
+    const unvisitedIdeaItem = tripService.addBucketListItem(mixedList.id, {
+      name: 'Tsukiji Outer Market',
+      lat: 35.6655,
+      lng: 139.7707,
+      countryCode: 'JP',
+      countryName: 'Japan',
+      category: 'food',
+      notes: 'Go early for sushi',
+    })!;
+    tripService.addBucketListItem(mixedList.id, {
+      name: 'Visited Spot',
+      lat: 35.68,
+      lng: 139.76,
+      visited: true,
+    });
+
+    fixture.detectChanges();
+
+    // Defaults to off with empty [bucketLists]
+    expect(fixture.componentInstance.showBucketOverlay()).toBe(false);
+    expect(stubMap.bucketLists()).toEqual([]);
+
+    const bucketBtn = el.querySelector(
+      `button[aria-label="${i18n.t('nav.toggleBucketPinsTitle')}"]`,
+    ) as HTMLButtonElement | null;
+    expect(bucketBtn).not.toBeNull();
+    expect(bucketBtn!.getAttribute('aria-pressed')).toBe('false');
+
+    // Toggle ON -> passes only unvisited items and drops visited-only/empty lists
+    bucketBtn!.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.showBucketOverlay()).toBe(true);
+    expect(bucketBtn!.getAttribute('aria-pressed')).toBe('true');
+    expect(stubMap.bucketLists()).toHaveLength(1);
+    expect(stubMap.bucketLists()[0].id).toBe(mixedList.id);
+    expect(stubMap.bucketLists()[0].items.map(i => i.id)).toEqual([
+      unvisitedStopItem.id,
+      unvisitedIdeaItem.id,
+    ]);
+
+    // action: 'add-stop' -> promotes via promoteBucketItemToTrip and expands new stop
+    const promoteStopSpy = vi.spyOn(tripService, 'promoteBucketItemToTrip');
+    fixture.componentInstance.railSection.set('overview');
+    fixture.componentInstance.collapsedStopIds.set(new Set([stopId]));
+    stubMap.bucketItemPromote.emit({
+      listId: mixedList.id,
+      itemId: unvisitedStopItem.id,
+      action: 'add-stop',
+    });
+    fixture.detectChanges();
+
+    expect(promoteStopSpy).toHaveBeenCalledWith(
+      mixedList.id,
+      unvisitedStopItem.id,
+      tripId,
+    );
+    const afterAddStop = tripService.getTrip(tripId)!;
+    expect(afterAddStop.stops).toHaveLength(2);
+    const newStop = afterAddStop.stops[1];
+    expect(newStop.name).toBe('Kyoto, Japan');
+    expect(fixture.componentInstance.railSection()).toBe('journey');
+    expect(fixture.componentInstance.expandedStopIds().has(newStop.id)).toBe(
+      true,
+    );
+
+    // action: 'add-idea' -> promotes via promoteBucketItemToStopIdea and expands target stop
+    const promoteIdeaSpy = vi.spyOn(tripService, 'promoteBucketItemToStopIdea');
+    fixture.componentInstance.railSection.set('overview');
+    fixture.componentInstance.collapsedStopIds.set(new Set([stopId]));
+    stubMap.bucketItemPromote.emit({
+      listId: mixedList.id,
+      itemId: unvisitedIdeaItem.id,
+      action: 'add-idea',
+      stopId,
+    });
+    fixture.detectChanges();
+
+    expect(promoteIdeaSpy).toHaveBeenCalledWith(
+      mixedList.id,
+      unvisitedIdeaItem.id,
+      tripId,
+      stopId,
+    );
+    const updatedStop = tripService
+      .getTrip(tripId)!
+      .stops.find(s => s.id === stopId)!;
+    const addedIdea = updatedStop.ideas.find(
+      i => i.title === 'Tsukiji Outer Market',
+    );
+    expect(addedIdea).toBeDefined();
+    expect(fixture.componentInstance.railSection()).toBe('journey');
+    expect(fixture.componentInstance.expandedStopIds().has(stopId)).toBe(true);
+    expect(fixture.componentInstance.highlightedActivityId()).toBe(
+      addedIdea!.id,
+    );
+
+    // Switching routed tripId resets showBucketOverlay to false
+    const otherTrip = tripService.addTrip({
+      name: 'Second Trip',
+      description: '',
+      status: 'planned',
+      color: '#2563eb',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    fixture.componentRef.setInput('id', otherTrip.id);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.showBucketOverlay()).toBe(false);
+    expect(stubMap.bucketLists()).toEqual([]);
   });
 });

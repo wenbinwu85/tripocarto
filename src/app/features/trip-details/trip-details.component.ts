@@ -22,6 +22,7 @@ import {Subscription} from 'rxjs';
 import {TranslationKey} from '../../core/i18n/en';
 import {
   ActivityCategory,
+  BucketList,
   Trip,
   TripDocument,
   TripPhoto,
@@ -48,6 +49,7 @@ import {
 import {HeaderActionsComponent} from '../../shared/components/header-actions/header-actions.component';
 import {
   type ActivityMarkerSelectEvent,
+  type BucketItemPromoteEvent,
   DEFAULT_STOP_FOCUS_ZOOM,
   type DraftPin,
   type FocusedCoordinate,
@@ -86,6 +88,7 @@ const HOTEL_FOCUS_ZOOM = 15;
 const VENUE_FOCUS_ZOOM = 14;
 const CITY_SEARCH_ZOOM = 12;
 const HIGHLIGHT_ACTIVITY_MS = 2800;
+const EMPTY_BUCKET_LISTS: BucketList[] = [];
 
 @Component({
   selector: 'app-trip-details',
@@ -161,6 +164,7 @@ export class TripDetailsComponent {
   readonly previewPhoto = signal<TripPhoto | null>(null);
   readonly previewDoc = signal<TripDocument | null>(null);
   readonly showActivityPinsOnMap = signal(true);
+  readonly showBucketOverlay = signal(false);
   readonly activeItineraryDayId = signal<string | null>(null);
   readonly focusedStopCoordinate = signal<FocusedCoordinate | null>(null);
   readonly collapsedStopIds = signal<ReadonlySet<string>>(new Set());
@@ -206,6 +210,23 @@ export class TripDetailsComponent {
   readonly mapTrips = computed<Trip[]>(() => {
     const current = this.trip();
     return current ? [current] : [];
+  });
+
+  readonly hasUnvisitedBucketItems = computed<boolean>(() =>
+    this.tripService
+      .bucketLists()
+      .some(list => list.items.some(item => !item.visited)),
+  );
+
+  readonly visibleTripBucketLists = computed<BucketList[]>(() => {
+    if (!this.showBucketOverlay()) return EMPTY_BUCKET_LISTS;
+    return this.tripService
+      .bucketLists()
+      .map(list => ({
+        ...list,
+        items: list.items.filter(item => !item.visited),
+      }))
+      .filter(list => list.items.length > 0);
   });
 
   readonly isMobile = computed(() => this.viewportWidth() < 1024);
@@ -414,6 +435,7 @@ export class TripDetailsComponent {
         this.editingPhotoId.set(null);
         this.showEditNotesModal.set(false);
         this.showEditTripModal.set(false);
+        this.showBucketOverlay.set(false);
         this.collapsedRailForTargeting = false;
       });
     });
@@ -902,6 +924,41 @@ export class TripDetailsComponent {
       `journey-activity-${event.activityId}`,
       `stop-chapter-${event.containerId}`,
     );
+  }
+
+  protected onBucketItemPromote(event: BucketItemPromoteEvent): void {
+    const current = this.trip();
+    if (!current) return;
+
+    if (event.action === 'add-stop') {
+      const existingStopIds = new Set(current.stops.map(s => s.id));
+      const updated = this.tripService.promoteBucketItemToTrip(
+        event.listId,
+        event.itemId,
+        current.id,
+      );
+      const addedStop = updated?.stops.find(s => !existingStopIds.has(s.id));
+      if (!addedStop) return;
+      this.railSection.set('journey');
+      this.ensureStopExpanded(addedStop.id);
+      this.scrollToElement(`stop-chapter-${addedStop.id}`);
+      return;
+    }
+
+    if (event.action === 'add-idea' && event.stopId) {
+      const created = this.tripService.promoteBucketItemToStopIdea(
+        event.listId,
+        event.itemId,
+        current.id,
+        event.stopId,
+      );
+      if (!created) return;
+      this.railSection.set('journey');
+      this.showActivityPinsOnMap.set(true);
+      this.ensureStopExpanded(event.stopId);
+      this.flashHighlightedActivity(created.id);
+      this.scrollToElement(`stop-chapter-${event.stopId}`);
+    }
   }
 
   protected onOpenDocument(docId: string): void {

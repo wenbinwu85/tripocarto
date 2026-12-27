@@ -204,6 +204,8 @@ describe('TripJourneyRailComponent', () => {
   function syncTripInputs(tripId: string, extras?: {
     capturedPin?: CapturedPinEvent | null;
     openQuickAddRequest?: OpenQuickAddRequest | null;
+    showBucketOverlay?: boolean;
+    hasUnvisitedBucketItems?: boolean;
   }): void {
     const trip = tripService.getTrip(tripId)!;
     const schedule = deriveTripSchedule(trip);
@@ -219,6 +221,18 @@ describe('TripJourneyRailComponent', () => {
       fixture.componentRef.setInput(
         'openQuickAddRequest',
         extras.openQuickAddRequest ?? null,
+      );
+    }
+    if (extras && 'showBucketOverlay' in extras) {
+      fixture.componentRef.setInput(
+        'showBucketOverlay',
+        extras.showBucketOverlay ?? false,
+      );
+    }
+    if (extras && 'hasUnvisitedBucketItems' in extras) {
+      fixture.componentRef.setInput(
+        'hasUnvisitedBucketItems',
+        extras.hasUnvisitedBucketItems ?? false,
       );
     }
     fixture.detectChanges();
@@ -803,5 +817,67 @@ describe('TripJourneyRailComponent', () => {
     expect(updated.stops[3].name).toBe('Osaka');
     expect(updated.stops[3].days).toHaveLength(2);
     expect(stopAddedSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides Bucket toggle when hasUnvisitedBucketItems is false and renders it beside Venue pins when true', () => {
+    const seeded = seedTrip(buildJapanTestTrip());
+    syncTripInputs(seeded.id, {hasUnvisitedBucketItems: false});
+
+    const toggleLabel = i18n.t('nav.toggleBucketPinsTitle');
+    expect(
+      fixture.nativeElement.querySelector(
+        `button[aria-label="${toggleLabel}"]`,
+      ),
+    ).toBeNull();
+
+    syncTripInputs(seeded.id, {
+      hasUnvisitedBucketItems: true,
+      showBucketOverlay: false,
+    });
+
+    const bucketBtn = fixture.nativeElement.querySelector(
+      `button[aria-label="${toggleLabel}"]`,
+    ) as HTMLButtonElement | null;
+    const venuePinsBtn = fixture.nativeElement.querySelector(
+      `button[aria-label="${i18n.t('itinerary.togglePinsAria')}"]`,
+    ) as HTMLButtonElement | null;
+
+    expect(bucketBtn).not.toBeNull();
+    expect(venuePinsBtn).not.toBeNull();
+    expect(bucketBtn!.parentElement).toBe(venuePinsBtn!.parentElement);
+    expect(bucketBtn!.textContent).toContain(i18n.t('bucket.pinBadge'));
+    expect(bucketBtn!.getAttribute('aria-pressed')).toBe('false');
+    expect(bucketBtn!.className).toContain('min-h-10');
+    expect(bucketBtn!.className).not.toContain('sm:min-h-7');
+
+    const emitted: boolean[] = [];
+    fixture.componentInstance.showBucketOverlayChange.subscribe(val =>
+      emitted.push(val),
+    );
+    bucketBtn!.click();
+    expect(emitted).toEqual([true]);
+
+    syncTripInputs(seeded.id, {
+      hasUnvisitedBucketItems: true,
+      showBucketOverlay: true,
+    });
+    expect(bucketBtn!.getAttribute('aria-pressed')).toBe('true');
+    bucketBtn!.click();
+    expect(emitted).toEqual([true, false]);
+  });
+
+  it('renders Bucket toggle even when trip has no geocoded venue pins', () => {
+    const empty = seedTrip(buildEmptyTrip());
+    syncTripInputs(empty.id, {hasUnvisitedBucketItems: true});
+
+    const bucketBtn = fixture.nativeElement.querySelector(
+      `button[aria-label="${i18n.t('nav.toggleBucketPinsTitle')}"]`,
+    ) as HTMLButtonElement | null;
+    expect(bucketBtn).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector(
+        `button[aria-label="${i18n.t('itinerary.togglePinsAria')}"]`,
+      ),
+    ).toBeNull();
   });
 });

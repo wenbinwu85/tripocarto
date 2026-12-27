@@ -94,6 +94,8 @@ export class TripJourneyRailComponent {
   readonly trip = input.required<Trip>();
   readonly schedule = input.required<DerivedTripSchedule>();
   readonly showActivityPins = input.required<boolean>();
+  readonly showBucketOverlay = input<boolean>(false);
+  readonly hasUnvisitedBucketItems = input<boolean>(false);
   readonly activeDayId = input<string | null>(null);
   readonly highlightedStopIds = input<string[]>([]);
   readonly expandedStopIds = input<ReadonlySet<string>>(new Set<string>());
@@ -102,6 +104,7 @@ export class TripJourneyRailComponent {
   readonly openQuickAddRequest = input<OpenQuickAddRequest | null>(null);
 
   readonly showActivityPinsChange = output<boolean>();
+  readonly showBucketOverlayChange = output<boolean>();
   readonly activeDayIdChange = output<string | null>();
   readonly toggleStopExpand = output<string>();
   readonly focusStop = output<TripStop>();
@@ -320,6 +323,10 @@ export class TripJourneyRailComponent {
 
   protected toggleActivityPins(): void {
     this.showActivityPinsChange.emit(!this.showActivityPins());
+  }
+
+  protected toggleBucketOverlay(): void {
+    this.showBucketOverlayChange.emit(!this.showBucketOverlay());
   }
 
   protected formatSubtitle(result: GeocodingResult): string {
