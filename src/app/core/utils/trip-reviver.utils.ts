@@ -529,6 +529,13 @@ export function parseTripImportPayload(rawJson: string): ParsedTripImportPayload
     return {ok: false, reason: 'missingArrays'};
   }
 
+  if (
+    (parsed['version'] !== undefined && parsed['version'] !== 3) ||
+    (parsed['schemaVersion'] !== undefined && parsed['schemaVersion'] !== 3)
+  ) {
+    return {ok: false, reason: 'noValidTrips'};
+  }
+
   const trips = parsed['trips']
     .map(reviveTrip)
     .filter((t): t is Trip => t !== null);

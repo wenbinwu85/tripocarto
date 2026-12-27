@@ -363,4 +363,32 @@ describe('trip-schedule.utils', () => {
       expect(euro.effectiveEndDate).toBe('2023-06-14');
     }
   });
+
+  it('rejects non-v3 version or schemaVersion in parseTripImportPayload even when trips is empty', async () => {
+    const {parseTripImportPayload} = await import('./trip-reviver.utils');
+
+    expect(
+      parseTripImportPayload(JSON.stringify({version: 2, trips: [], bucketLists: []})),
+    ).toEqual({ok: false, reason: 'noValidTrips'});
+
+    expect(
+      parseTripImportPayload(JSON.stringify({schemaVersion: 2, trips: [], bucketLists: []})),
+    ).toEqual({ok: false, reason: 'noValidTrips'});
+
+    expect(
+      parseTripImportPayload(JSON.stringify({version: '3', trips: [], bucketLists: []})),
+    ).toEqual({ok: false, reason: 'noValidTrips'});
+
+    expect(
+      parseTripImportPayload(JSON.stringify({version: 3, trips: [], bucketLists: []})),
+    ).toEqual({ok: true, trips: [], bucketLists: []});
+
+    expect(
+      parseTripImportPayload(JSON.stringify({schemaVersion: 3, trips: [], bucketLists: []})),
+    ).toEqual({ok: true, trips: [], bucketLists: []});
+
+    expect(
+      parseTripImportPayload(JSON.stringify({trips: [], bucketLists: []})),
+    ).toEqual({ok: true, trips: [], bucketLists: []});
+  });
 });
