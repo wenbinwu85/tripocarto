@@ -68,7 +68,7 @@ export const ZH_CN_MESSAGES: Record<TranslationKey, string> = {
   'header.datesNotSet': '尚未设定日期',
   'header.noPlannedTrips': '暂无计划中的行程。',
   'header.accountMenuAria': '设置与数据',
-  'header.storageSubtitle': 'v2 分片浏览器本地存储',
+  'header.storageSubtitle': 'v3 分片浏览器本地存储',
   'header.statusSaved': '已保存',
   'header.statusSaving': '保存中…',
   'header.statusError': '错误',

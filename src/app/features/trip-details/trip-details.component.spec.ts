@@ -4,15 +4,21 @@ import {Component, input, output} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
 import {provideRouter} from '@angular/router';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {of} from 'rxjs';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {Trip} from '../../core/models/trip.model';
+import {GeocodingService} from '../../core/services/geocoding.service';
+import {I18nService} from '../../core/services/i18n.service';
+import {TripService} from '../../core/services/trip.service';
+import {HeaderActionsComponent} from '../../shared/components/header-actions/header-actions.component';
 import {
+  type ActivityMarkerSelectEvent,
+  type DraftPin,
   type FocusedCoordinate,
   MapComponent,
   type MapFitPadding,
 } from '../../shared/components/map/map.component';
-import {Trip} from '../../core/models/trip.model';
-import {I18nService} from '../../core/services/i18n.service';
-import {TripService} from '../../core/services/trip.service';
+import {TripMapSearchBarComponent} from './components/trip-map-search-bar/trip-map-search-bar.component';
 import {TripDetailsComponent} from './trip-details.component';
 
 @Component({
@@ -30,21 +36,42 @@ class StubMapComponent {
   readonly highlightedLocationIds = input<string[]>([]);
   readonly showActivityPins = input<boolean>(false);
   readonly activeItineraryDayId = input<string | null>(null);
+  readonly inTripDetailMode = input<boolean>(false);
+  readonly draftPin = input<DraftPin | null>(null);
+  readonly pinTargetingMode = input<boolean>(false);
   readonly hintText = input<string | null>(null);
+
   readonly mapClick = output<{lat: number; lng: number}>();
+  readonly stopMarkerSelect = output<string>();
+  readonly stopAddActivity = output<string>();
+  readonly activityMarkerSelect = output<ActivityMarkerSelectEvent>();
+  readonly centerChange = output<{lat: number; lng: number}>();
 }
 
-describe('TripDetailsComponent stop focus zoom', () => {
+describe('TripDetailsComponent (v3)', () => {
   let fixture: ComponentFixture<TripDetailsComponent>;
   let tripService: TripService;
+  let geocodingService: GeocodingService;
   let tripId: string;
-  let stopLat: number;
-  let stopLng: number;
-  let venueLat: number;
-  let venueLng: number;
+  let stopId: string;
+  let dayId: string;
+  let activityId: string;
+
+  const stopLat = 35.6762;
+  const stopLng = 139.6503;
+  const hotelLat = 35.6938;
+  const hotelLng = 139.7034;
+  const venueLat = 35.7148;
+  const venueLng = 139.7967;
 
   beforeEach(async () => {
     localStorage.clear();
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 1440,
+    });
+
     await TestBed.configureTestingModule({
       imports: [TripDetailsComponent],
       providers: [
@@ -61,44 +88,57 @@ describe('TripDetailsComponent stop focus zoom', () => {
 
     await TestBed.inject(I18nService).setLocale('en');
     tripService = TestBed.inject(TripService);
+    geocodingService = TestBed.inject(GeocodingService);
 
     const created = tripService.addTrip({
-      name: 'Midwest Test Trip',
-      description: 'Testing stop zoom',
+      name: 'Japan v3 Test Trip',
+      description: 'Testing unified journey rail and map plotter',
       status: 'planned',
-      startDate: '2026-12-27',
-      endDate: '2026-12-28',
+      startDate: '2027-04-10',
       color: '#d95d39',
-      locations: [],
+      stops: [],
+      legs: [],
       notes: '',
       links: [],
       photos: [],
     });
     tripId = created.id;
 
-    stopLat = 39.9612;
-    stopLng = -82.9988;
-    venueLat = 39.97189;
-    venueLng = -83.00433;
+    const addedStop = tripService.addStop(
+      tripId,
+      {
+        name: 'Tokyo, Japan',
+        lat: stopLat,
+        lng: stopLng,
+        countryCode: 'JP',
+        countryName: 'Japan',
+        stay: {
+          name: 'Shinjuku Granbell Hotel',
+          lat: hotelLat,
+          lng: hotelLng,
+        },
+      },
+      {initialDays: 1},
+    )!;
+    stopId = addedStop.id;
+    dayId = addedStop.days[0].id;
 
-    tripService.addLocation(tripId, {
-      name: 'Columbus, OH',
-      lat: stopLat,
-      lng: stopLng,
-      order: 0,
-    });
-    const stopId = tripService.getTrip(tripId)!.locations[0].id;
-
-    tripService.addItineraryDay(tripId, '2026-12-27');
-    const dayId = tripService.getTrip(tripId)!.itinerary![0].id;
-    tripService.addItineraryActivity(tripId, dayId, {
-      time: '16:00',
-      title: 'North Market Downtown',
-      locationId: stopId,
-      placeName: 'North Market Downtown, Columbus, OH',
-      lat: venueLat,
-      lng: venueLng,
-    });
+    const addedActivity = tripService.addActivity(
+      tripId,
+      {kind: 'day', dayId},
+      {
+        time: '09:00',
+        title: 'Senso-ji Visit',
+        category: 'sight',
+        durationMinutes: 120,
+        place: {
+          name: 'Senso-ji Temple',
+          lat: venueLat,
+          lng: venueLng,
+        },
+      },
+    )!;
+    activityId = addedActivity.id;
 
     fixture = TestBed.createComponent(TripDetailsComponent);
     fixture.componentRef.setInput('id', tripId);
@@ -108,20 +148,24 @@ describe('TripDetailsComponent stop focus zoom', () => {
   afterEach(() => {
     fixture.destroy();
     localStorage.clear();
+    vi.restoreAllMocks();
   });
 
-  it('zooms closely for timeline stop, itinerary linked stop, and venue pin while keeping mapTrips stable', () => {
+  it('focuses Stop (zoom 13), Hotel (zoom 15), and Venue Pin (zoom 14) while keeping mapTrips reference stable', () => {
     const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
       .componentInstance as StubMapComponent;
     const initialTripsRef = stubMap.trips();
     const el = fixture.nativeElement as HTMLElement;
 
-    // 1. Click stop in Route Timeline
-    const timelineStopBtn = el.querySelector(
-      'button[title="Focus Columbus, OH on map"]',
+    expect(stubMap.inTripDetailMode()).toBe(true);
+    expect(stubMap.showActivityPins()).toBe(true);
+
+    // 1. Stop Chapter header -> zoom 13
+    const stopBtn = el.querySelector(
+      'button[title="Focus Tokyo, Japan on map"]',
     ) as HTMLButtonElement | null;
-    expect(timelineStopBtn).not.toBeNull();
-    timelineStopBtn!.click();
+    expect(stopBtn).not.toBeNull();
+    stopBtn!.click();
     fixture.detectChanges();
 
     expect(stubMap.focusedCoordinate()).toEqual({
@@ -132,34 +176,25 @@ describe('TripDetailsComponent stop focus zoom', () => {
     });
     expect(stubMap.trips()).toBe(initialTripsRef);
 
-    // 2. Open Itinerary drawer and click linked stop pill
-    fixture.componentInstance.activeTab.set('itinerary');
-    fixture.componentInstance.isTabsExpanded.set(true);
-    fixture.detectChanges();
-    expect(stubMap.trips()).toBe(initialTripsRef);
-
-    const focusStopButtons = Array.from(
-      el.querySelectorAll('button[title="Focus Columbus, OH on map"]'),
-    ) as HTMLButtonElement[];
-    expect(focusStopButtons.length).toBeGreaterThanOrEqual(2);
-    const itineraryLinkedStopBtn = focusStopButtons[focusStopButtons.length - 1];
-    itineraryLinkedStopBtn.click();
+    // 2. Hotel anchor pill -> zoom 15
+    const hotelBtn = el.querySelector(
+      'button[title="Focus Shinjuku Granbell Hotel on map"]',
+    ) as HTMLButtonElement | null;
+    expect(hotelBtn).not.toBeNull();
+    hotelBtn!.click();
     fixture.detectChanges();
 
     expect(stubMap.focusedCoordinate()).toEqual({
-      lat: stopLat,
-      lng: stopLng,
-      zoom: 13,
+      lat: hotelLat,
+      lng: hotelLng,
+      zoom: 15,
       seq: 2,
     });
     expect(stubMap.trips()).toBe(initialTripsRef);
 
-    // 3. Click venue pin pill in Itinerary
-    fixture.componentInstance.activeTab.set('itinerary');
-    fixture.componentInstance.isTabsExpanded.set(true);
-    fixture.detectChanges();
+    // 3. Venue Pin chip -> zoom 14
     const venueBtn = el.querySelector(
-      'button[title="Focus North Market Downtown, Columbus, OH on map"]',
+      'button[title="Focus Senso-ji Temple on map"]',
     ) as HTMLButtonElement | null;
     expect(venueBtn).not.toBeNull();
     venueBtn!.click();
@@ -172,5 +207,298 @@ describe('TripDetailsComponent stop focus zoom', () => {
       seq: 3,
     });
     expect(stubMap.trips()).toBe(initialTripsRef);
+  });
+
+  it('drops draftPin on map click, calls reverseGeocode, and adds Route Stop or Activity clearing draftPin', () => {
+    const reverseSpy = vi
+      .spyOn(geocodingService, 'reverseGeocode')
+      .mockReturnValueOnce(
+        of({
+          name: 'Kyoto',
+          displayName: 'Kyoto, Japan',
+          lat: 35.0116,
+          lng: 135.7681,
+          country: 'Japan',
+          countryCode: 'JP',
+          kind: 'city',
+          suggestedCategory: 'sight',
+        }),
+      )
+      .mockReturnValueOnce(
+        of({
+          name: 'Meiji Shrine',
+          displayName: 'Meiji Shrine, Tokyo',
+          lat: 35.6764,
+          lng: 139.6993,
+          country: 'Japan',
+          countryCode: 'JP',
+          kind: 'venue',
+          suggestedCategory: 'sight',
+        }),
+      );
+
+    const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
+      .componentInstance as StubMapComponent;
+    const el = fixture.nativeElement as HTMLElement;
+
+    // 1. Click map -> draftPin resolved -> click + Route Stop
+    stubMap.mapClick.emit({lat: 35.0116, lng: 135.7681});
+    fixture.detectChanges();
+
+    expect(reverseSpy).toHaveBeenCalledWith(35.0116, 135.7681);
+    expect(fixture.componentInstance.draftPin()?.name).toBe('Kyoto');
+    expect(stubMap.draftPin()).toEqual({
+      lat: 35.0116,
+      lng: 135.7681,
+      label: 'Kyoto',
+    });
+
+    const addStopBtn = Array.from(el.querySelectorAll('button')).find(
+      b => b.textContent?.trim().includes('Route Stop'),
+    );
+    expect(addStopBtn).toBeDefined();
+    addStopBtn!.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.draftPin()).toBeNull();
+    expect(stubMap.draftPin()).toBeNull();
+    expect(tripService.getTrip(tripId)!.stops.length).toBe(2);
+    expect(tripService.getTrip(tripId)!.stops[1].name).toBe('Kyoto');
+
+    // 2. Click map again -> draftPin resolved -> click + Activity
+    stubMap.mapClick.emit({lat: 35.6764, lng: 139.6993});
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.draftPin()?.name).toBe('Meiji Shrine');
+
+    const addActivityBtn = Array.from(el.querySelectorAll('button')).find(
+      b => b.textContent?.trim().includes('Activity') && b.textContent?.includes('event_note'),
+    );
+    expect(addActivityBtn).toBeDefined();
+    addActivityBtn!.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.draftPin()).toBeNull();
+    expect(fixture.componentInstance.activeItineraryDayId()).toBe(dayId);
+    const dayActs = tripService.getTrip(tripId)!.stops[0].days[0].activities;
+    expect(dayActs.some(a => a.title === 'Meiji Shrine')).toBe(true);
+  });
+
+  it('creates New Day 1 when adding activity from draftPin on a 0-day trip', () => {
+    const emptyTrip = tripService.addTrip({
+      name: 'Blank Canvas Trip',
+      description: '',
+      status: 'planned',
+      color: '#d95d39',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    fixture.componentRef.setInput('id', emptyTrip.id);
+    fixture.detectChanges();
+
+    vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(
+      of({
+        name: 'Shibuya Crossing',
+        displayName: 'Shibuya Crossing, Tokyo',
+        lat: 35.6595,
+        lng: 139.7005,
+        kind: 'venue',
+        suggestedCategory: 'sight',
+      }),
+    );
+
+    const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
+      .componentInstance as StubMapComponent;
+    stubMap.mapClick.emit({lat: 35.6595, lng: 139.7005});
+    fixture.detectChanges();
+
+    const addActivityBtn = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find(
+      b => b.textContent?.trim().includes('Activity') && b.textContent?.includes('event_note'),
+    );
+    expect(addActivityBtn).toBeDefined();
+    addActivityBtn!.click();
+    fixture.detectChanges();
+
+    const updated = tripService.getTrip(emptyTrip.id)!;
+    expect(updated.unassignedDays?.length).toBe(1);
+    expect(updated.unassignedDays![0].activities[0].title).toBe(
+      'Shibuya Crossing',
+    );
+    expect(fixture.componentInstance.draftPin()).toBeNull();
+    expect(fixture.componentInstance.activeItineraryDayId()).toBe(
+      updated.unassignedDays![0].id,
+    );
+  });
+
+  it('enables compact search bar at width 1100 with both panels open, and hides mobile bottom utility dock when draftPin is active at width 390', () => {
+    const searchBar = fixture.debugElement.query(
+      By.directive(TripMapSearchBarComponent),
+    ).componentInstance as TripMapSearchBarComponent;
+    const el = fixture.nativeElement as HTMLElement;
+
+    // 1. width = 1100, rail open, right drawer open -> compact = true
+    window.innerWidth = 1100;
+    window.dispatchEvent(new Event('resize'));
+    fixture.componentInstance.isDossierCollapsed.set(false);
+    fixture.componentInstance.isTabsExpanded.set(true);
+    fixture.detectChanges();
+    expect(searchBar.compact()).toBe(true);
+
+    // Drawer closed -> compact = false
+    fixture.componentInstance.isTabsExpanded.set(false);
+    fixture.detectChanges();
+    expect(searchBar.compact()).toBe(false);
+
+    // 2. width = 390 (mobile), collapsed bottom dock visible normally
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(
+      el.querySelector('nav[aria-label="Quick planner tabs"]'),
+    ).not.toBeNull();
+
+    // Active draftPin hides collapsed bottom utility dock on mobile
+    fixture.componentInstance.draftPin.set({
+      lat: 35.6762,
+      lng: 139.6503,
+      name: 'Pinned spot',
+      isResolving: false,
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('nav[aria-label="Quick planner tabs"]')).toBeNull();
+  });
+
+  it('mounts HeaderActions(top-start) in left rail footer without overflow-hidden and keeps collapsed right dock to 5 tabs without HeaderActions', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    const aside = el.querySelector('aside[aria-label="Trip dossier"]');
+    expect(aside).not.toBeNull();
+    expect(aside!.className).not.toContain('overflow-hidden');
+
+    const asideHeaderActions = fixture.debugElement.queryAll(
+      By.css('aside app-header-actions'),
+    );
+    expect(asideHeaderActions.length).toBe(1);
+    expect(
+      (asideHeaderActions[0].componentInstance as HeaderActionsComponent).menuPlacement(),
+    ).toBe('top-start');
+
+    const collapsedDock = el.querySelector(
+      'nav[aria-label="Quick planner tabs"]',
+    );
+    expect(collapsedDock).not.toBeNull();
+    expect(collapsedDock!.querySelector('app-header-actions')).toBeNull();
+    // 5 utility tabs + 1 expand button = 6 buttons total
+    expect(collapsedDock!.querySelectorAll('button').length).toBe(6);
+
+    // Expanded right drawer retains HeaderActions with default bottom-end
+    fixture.componentInstance.isTabsExpanded.set(true);
+    fixture.detectChanges();
+    const drawerHeaderActions = fixture.debugElement.queryAll(
+      By.css('section[aria-label="Trip planner drawer"] app-header-actions'),
+    );
+    expect(drawerHeaderActions.length).toBe(1);
+    expect(
+      (drawerHeaderActions[0].componentInstance as HeaderActionsComponent).menuPlacement(),
+    ).toBe('bottom-end');
+  });
+
+  it('handles bidirectional map selection events and Escape priority for pinTarget before draftPin', () => {
+    const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
+      .componentInstance as StubMapComponent;
+
+    // Collapse rail and stop chapter, switch to overview
+    fixture.componentInstance.railSection.set('overview');
+    fixture.componentInstance.isDossierCollapsed.set(true);
+    fixture.componentInstance.collapsedStopIds.set(new Set([stopId]));
+    fixture.detectChanges();
+
+    // stopMarkerSelect restores rail, switches to journey, and expands stop
+    stubMap.stopMarkerSelect.emit(stopId);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isDossierCollapsed()).toBe(false);
+    expect(fixture.componentInstance.railSection()).toBe('journey');
+    expect(fixture.componentInstance.expandedStopIds().has(stopId)).toBe(true);
+
+    // activityMarkerSelect activates owning day and highlights activity
+    stubMap.activityMarkerSelect.emit({
+      containerKind: 'day',
+      containerId: dayId,
+      activityId,
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeItineraryDayId()).toBe(dayId);
+    expect(fixture.componentInstance.highlightedActivityId()).toBe(activityId);
+
+    // Escape cancels pinTarget before draftPin
+    fixture.componentInstance.pinTarget.set({kind: 'activity', dayId});
+    fixture.componentInstance.draftPin.set({
+      lat: 35.67,
+      lng: 139.65,
+      name: 'Temp Pin',
+      isResolving: false,
+    });
+    fixture.detectChanges();
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}),
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance.pinTarget()).toBeNull();
+    expect(fixture.componentInstance.draftPin()).not.toBeNull();
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}),
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance.draftPin()).toBeNull();
+
+    // stopAddActivity creates a day if needed and emits openQuickAddRequest
+    const zeroDayStop = tripService.addStop(
+      tripId,
+      {name: 'Nara', lat: 34.6851, lng: 135.8048},
+      {initialDays: 0},
+    )!;
+    stubMap.stopAddActivity.emit(zeroDayStop.id);
+    fixture.detectChanges();
+    const updatedZeroDayStop = tripService
+      .getTrip(tripId)!
+      .stops.find(s => s.id === zeroDayStop.id)!;
+    expect(updatedZeroDayStop.days.length).toBe(1);
+    expect(fixture.componentInstance.openQuickAddRequest()?.dayId).toBe(
+      updatedZeroDayStop.days[0].id,
+    );
+
+    // Switching routed tripId resets transient state
+    const otherTrip = tripService.addTrip({
+      name: 'Other Trip',
+      description: '',
+      status: 'planned',
+      color: '#3b82f6',
+      stops: [],
+      legs: [],
+      notes: '',
+      links: [],
+      photos: [],
+    });
+    fixture.componentInstance.draftPin.set({
+      lat: 1,
+      lng: 2,
+      name: 'Stale',
+      isResolving: false,
+    });
+    fixture.componentInstance.pinTarget.set({kind: 'hotel', stopId});
+    fixture.componentRef.setInput('id', otherTrip.id);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.draftPin()).toBeNull();
+    expect(fixture.componentInstance.pinTarget()).toBeNull();
+    expect(fixture.componentInstance.activeItineraryDayId()).toBeNull();
+    expect(fixture.componentInstance.openQuickAddRequest()).toBeNull();
+    expect(fixture.componentInstance.highlightedActivityId()).toBeNull();
   });
 });

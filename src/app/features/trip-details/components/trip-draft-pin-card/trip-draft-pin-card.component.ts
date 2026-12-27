@@ -95,7 +95,7 @@ const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   imports: [MatIconModule],
   host: {
     class: 'block w-full',
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   template: `
     <div
@@ -624,7 +624,8 @@ export class TripDraftPinCardComponent {
     });
   }
 
-  protected onEscape(): void {
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
     this.dismiss.emit();
   }
 

@@ -470,10 +470,9 @@ describe('TripService (v3)', () => {
     expect(updated.stops.map(s => s.id)).toEqual([d.id, a.id, b.id, c.id]);
     expect(updated.stops[2].days.length).toBe(2);
     expect(updated.stops[2].days[0].activities[0].title).toBe('B Sight');
-    expect(updated.legs.map(l => `${l.fromStopId}->${l.toStopId}`).sort()).toEqual([
-      `${a.id}->${b.id}`,
-      `${b.id}->${c.id}`,
-    ]);
+    expect(updated.legs.map(l => `${l.fromStopId}->${l.toStopId}`).sort()).toEqual(
+      [`${a.id}->${b.id}`, `${b.id}->${c.id}`].sort(),
+    );
 
     // Undo restores order and pruned C->D leg
     expect(service.undoLastAction()).toBe(true);

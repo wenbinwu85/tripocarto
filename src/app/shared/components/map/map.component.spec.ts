@@ -633,7 +633,7 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     expect(html).toContain('tripocarto-popup-cat--sight');
     expect(html).toContain('tripocarto-popup-cat-badge');
     expect(html).toContain('tripocarto-popup-cat-icon');
-    expect(html).not.toContain('color: #d95d39');
+    expect(html).not.toMatch(/(?:^|[;\s"])color:\s*#d95d39/i);
     expect(html).toContain('Day 1');
     expect(html).toContain('Sight');
     expect(html).toContain('10:00');

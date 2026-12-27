@@ -68,7 +68,7 @@ export const EN_MESSAGES = {
   'header.datesNotSet': 'Dates not set',
   'header.noPlannedTrips': 'No planned trips yet.',
   'header.accountMenuAria': 'Settings and data',
-  'header.storageSubtitle': 'Partitioned v2 browser storage',
+  'header.storageSubtitle': 'Partitioned v3 browser storage',
   'header.statusSaved': 'Saved',
   'header.statusSaving': 'Saving...',
   'header.statusError': 'Error',
