@@ -1,0 +1,734 @@
+<div class="flex flex-col gap-3">
+  <!-- Header -->
+  <div class="flex items-center justify-between gap-2">
+    <div class="flex min-w-0 items-center gap-2">
+      <p class="font-mono text-[10px] font-medium uppercase tracking-wider text-slate-500">
+        {{ i18n.t('dashboard.savedPlaces') }}
+      </p>
+      @if (totalItemCount() > 0) {
+        <span
+          class="inline-flex items-center rounded-full bg-slate-900/6 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+        >
+          {{ totalItemCount() }}
+        </span>
+      }
+    </div>
+    <button
+      type="button"
+      (click)="createList.emit()"
+      class="flex min-h-10 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39] pointer-fine:min-h-7 pointer-fine:px-2.5 pointer-fine:py-1"
+      [title]="i18n.t('dashboard.createBucketListAria')"
+      [attr.aria-label]="i18n.t('dashboard.createBucketListAria')"
+    >
+      <mat-icon aria-hidden="true" class="h-[14px] w-[14px] text-[14px]">add</mat-icon>
+      <span>{{ i18n.t('dashboard.newList') }}</span>
+    </button>
+  </div>
+
+  <!-- Inline Quick-Add Bar -->
+  <div class="flex flex-col gap-2">
+    <div class="flex items-center gap-1.5">
+      <div
+        #searchContainer
+        class="relative min-w-0 flex-1"
+        (focusout)="onSearchFocusOut($event)"
+      >
+        <div
+          class="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-900/12 bg-white/85 px-2.5 transition-shadow focus-within:border-[#d95d39] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#d95d39]/20"
+        >
+          <mat-icon
+            aria-hidden="true"
+            class="pointer-events-none h-[16px] w-[16px] shrink-0 text-[16px] text-slate-400"
+          >
+            search
+          </mat-icon>
+          <input
+            #quickAddInput
+            type="text"
+            inputmode="search"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            role="combobox"
+            aria-autocomplete="list"
+            [attr.aria-label]="i18n.t('bucket.quickAddPlaceholder')"
+            [attr.aria-expanded]="showDropdown()"
+            [attr.aria-controls]="dropdownId"
+            [placeholder]="i18n.t('bucket.quickAddPlaceholder')"
+            [value]="quickAddQuery()"
+            (input)="onSearchInput($event)"
+            (focus)="onSearchFocus()"
+            (keydown.escape)="onSearchEscape($event)"
+            class="min-h-10 min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+          />
+          @if (isSearching()) {
+            <mat-icon
+              aria-hidden="true"
+              class="h-[15px] w-[15px] shrink-0 animate-spin text-[15px] text-[#d95d39]"
+            >
+              refresh
+            </mat-icon>
+          } @else if (quickAddQuery().length > 0) {
+            <button
+              type="button"
+              (click)="clearSearch()"
+              (keydown.escape)="onSearchEscape($event)"
+              [attr.aria-label]="i18n.t('mapSearch.clearAria')"
+              class="-mr-1.5 flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-800 pointer-fine:min-h-7 pointer-fine:min-w-7"
+            >
+              <mat-icon aria-hidden="true" class="h-[15px] w-[15px] text-[15px]">
+                close
+              </mat-icon>
+            </button>
+          }
+        </div>
+
+        @if (showDropdown()) {
+          <div
+            [id]="dropdownId"
+            role="listbox"
+            class="hud-glass-elevated hud-scrollbar hud-enter absolute top-full right-0 left-0 z-30 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-slate-900/12 bg-white p-1 shadow-lg"
+          >
+            @if (searchResults().length > 0) {
+              @for (
+                result of searchResults();
+                track result.displayName + ':' + result.lat + ':' + result.lng
+              ) {
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="selectQuickAddResult(result)"
+                  (keydown.escape)="onSearchEscape($event)"
+                  class="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-[#f3f0ea] focus:bg-[#f3f0ea] focus:outline-none dark:focus:bg-slate-700/85"
+                >
+                  <span
+                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900/6 text-slate-600"
+                  >
+                    <mat-icon aria-hidden="true" class="h-[15px] w-[15px] text-[15px]">
+                      {{ result.kind === 'city' ? 'location_city' : 'place' }}
+                    </mat-icon>
+                  </span>
+                  <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="truncate text-xs font-semibold text-slate-900">
+                      {{ result.name }}
+                    </span>
+                    @if (formatSubtitle(result); as subtitle) {
+                      <span class="truncate text-[11px] text-slate-500">
+                        {{ subtitle }}
+                      </span>
+                    }
+                  </span>
+                </button>
+              }
+            } @else {
+              <p class="px-3 py-2.5 text-center text-xs text-slate-500">
+                {{ i18n.t('mapSearch.noResults') }}
+              </p>
+            }
+          </div>
+        }
+      </div>
+
+      <button
+        type="button"
+        (click)="onRequestMapPin()"
+        [attr.aria-pressed]="pinTargetListId() !== null"
+        [title]="i18n.t('bucket.pinOnMap')"
+        [class]="
+          pinTargetListId() !== null
+            ? 'flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#d95d39] bg-[#d95d39] px-2.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#c24f2d]'
+            : 'flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-900/12 bg-white/85 px-2.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-[#d95d39] hover:text-[#b84323]'
+        "
+      >
+        <mat-icon aria-hidden="true" class="h-[15px] w-[15px] text-[15px]">
+          add_location_alt
+        </mat-icon>
+        <span class="whitespace-nowrap">{{ i18n.t('bucket.pinOnMap') }}</span>
+      </button>
+    </div>
+
+    @if (effectiveAllLists().length >= 2) {
+      <select
+        data-testid="quick-add-target-list"
+        [attr.aria-label]="i18n.t('dashboard.savedPlaces')"
+        (change)="onTargetListChange($event)"
+        class="min-h-10 w-full cursor-pointer rounded-xl border border-slate-900/10 bg-[#f6f4ef]/60 px-2.5 text-xs font-medium text-slate-700 transition-colors focus:border-[#d95d39] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20 pointer-fine:min-h-8"
+      >
+        @for (list of effectiveAllLists(); track list.id) {
+          <option
+            [value]="list.id"
+            [selected]="list.id === resolvedTargetListId()"
+          >
+            {{ list.name }}
+          </option>
+        }
+      </select>
+    }
+
+    @if (pinTargetingListName(); as targetName) {
+      <div
+        role="status"
+        class="flex items-center gap-1.5 rounded-xl border border-[#d95d39]/30 bg-[#d95d39]/12 px-2.5 py-1.5 text-[11px] font-medium text-[#b84323]"
+      >
+        <mat-icon aria-hidden="true" class="h-[14px] w-[14px] shrink-0 text-[14px]">
+          my_location
+        </mat-icon>
+        <span class="truncate">
+          {{ i18n.t('bucket.targetingHint', {list: targetName}) }}
+        </span>
+      </div>
+    }
+  </div>
+
+  <!-- Compact Filter & Mode Bar -->
+  <div class="flex flex-wrap items-center gap-1.5">
+    <div
+      role="group"
+      [attr.aria-label]="i18n.t('dashboard.savedPlaces')"
+      class="flex min-w-0 flex-1 items-center rounded-xl bg-slate-900/6 p-0.5"
+    >
+      @for (opt of statusOptions; track opt.id) {
+        <button
+          type="button"
+          (click)="statusFilterChange.emit(opt.id)"
+          [attr.aria-pressed]="statusFilter() === opt.id"
+          [class]="
+            statusFilter() === opt.id
+              ? 'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-lg bg-white px-2 text-[11px] font-semibold text-slate-900 shadow-sm transition-colors pointer-fine:min-h-7'
+              : 'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-lg px-2 text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-800 pointer-fine:min-h-7'
+          "
+        >
+          <span class="truncate">{{ i18n.t(opt.labelKey) }}</span>
+        </button>
+      }
+    </div>
+
+    <select
+      [attr.aria-label]="i18n.t('bucket.filterCategoryAria')"
+      (change)="onCategoryFilterChange($event)"
+      class="min-h-10 max-w-[126px] shrink-0 cursor-pointer rounded-xl border border-slate-900/10 bg-white/85 px-2 text-[11px] font-medium text-slate-700 transition-colors focus:border-[#d95d39] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20 pointer-fine:min-h-8"
+    >
+      <option value="all" [selected]="categoryFilter() === 'all'">
+        {{ i18n.t('bucket.allCategories') }}
+      </option>
+      @for (cat of categoryOptions; track cat.id) {
+        <option [value]="cat.id" [selected]="categoryFilter() === cat.id">
+          {{ i18n.t(cat.labelKey) }}
+        </option>
+      }
+    </select>
+
+    <button
+      type="button"
+      (click)="toggleMultiSelectMode()"
+      [attr.aria-pressed]="isMultiSelectMode()"
+      [class]="
+        isMultiSelectMode()
+          ? 'flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#d95d39]/40 bg-[#d95d39]/12 px-2.5 text-[11px] font-semibold text-[#b84323] transition-colors pointer-fine:min-h-8'
+          : 'flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-900/10 bg-white/85 px-2.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-900/20 hover:text-slate-900 pointer-fine:min-h-8'
+      "
+    >
+      <mat-icon aria-hidden="true" class="h-[14px] w-[14px] text-[14px]">
+        {{ isMultiSelectMode() ? 'check' : 'checklist' }}
+      </mat-icon>
+      <span>
+        {{ isMultiSelectMode() ? i18n.t('bucket.doneSelecting') : i18n.t('bucket.selectMode') }}
+      </span>
+    </button>
+  </div>
+
+  <!-- Bucket Lists with Single Outer Cross-List Drop Group -->
+  <div cdkDropListGroup class="flex flex-col gap-3">
+    @for (list of bucketLists(); track list.id) {
+      <section
+        class="rounded-2xl border border-slate-900/8 bg-white/85 p-3 shadow-sm transition-opacity"
+        [class.opacity-70]="isListHidden(list.id)"
+      >
+        <!-- List Header -->
+        <div class="flex items-center justify-between gap-1">
+          <div class="flex min-w-0 flex-1 items-center gap-1">
+            <button
+              type="button"
+              (click)="toggleListCollapse.emit(list.id)"
+              [attr.aria-expanded]="!isListCollapsed(list.id)"
+              [attr.aria-label]="
+                isListCollapsed(list.id)
+                  ? i18n.t('bucket.expandListAria', {name: list.name})
+                  : i18n.t('bucket.collapseListAria', {name: list.name})
+              "
+              class="-ml-1 flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-800 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+            >
+              <mat-icon
+                aria-hidden="true"
+                class="h-[18px] w-[18px] text-[18px] transition-transform"
+                [class.-rotate-90]="isListCollapsed(list.id)"
+              >
+                expand_more
+              </mat-icon>
+            </button>
+            <span
+              class="h-2.5 w-2.5 shrink-0 rounded-full"
+              [style.backgroundColor]="getSafeColor(list.color)"
+            ></span>
+            <h3
+              class="min-w-0 flex-1 truncate font-serif text-[15px] font-semibold text-slate-900"
+              [title]="list.name"
+            >
+              {{ list.name }}
+            </h3>
+            <span
+              class="shrink-0 rounded-full bg-slate-900/6 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+            >
+              {{ getListCountLabel(list) }}
+            </span>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              (click)="toggleListVisibility.emit(list.id)"
+              [attr.aria-label]="
+                isListHidden(list.id)
+                  ? i18n.t('bucket.showOnMapAria', {name: list.name})
+                  : i18n.t('bucket.hideOnMapAria', {name: list.name})
+              "
+              [title]="
+                isListHidden(list.id)
+                  ? i18n.t('bucket.showOnMapAria', {name: list.name})
+                  : i18n.t('bucket.hideOnMapAria', {name: list.name})
+              "
+              class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-slate-900/5 hover:text-slate-900 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+              [class]="isListHidden(list.id) ? 'text-slate-400' : 'text-slate-600'"
+            >
+              <mat-icon aria-hidden="true" class="h-[16px] w-[16px] text-[16px]">
+                {{ isListHidden(list.id) ? 'visibility_off' : 'visibility' }}
+              </mat-icon>
+            </button>
+            <button
+              type="button"
+              (click)="onEditList(list)"
+              class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-900 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+              [title]="i18n.t('dashboard.editBucketListTitle')"
+              [attr.aria-label]="i18n.t('dashboard.editBucketListTitle')"
+            >
+              <mat-icon aria-hidden="true" class="h-[15px] w-[15px] text-[15px]">
+                edit
+              </mat-icon>
+            </button>
+            <button
+              type="button"
+              (click)="addItem.emit(list.id)"
+              class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39] pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+              [title]="i18n.t('dashboard.addLocationTitle')"
+              [attr.aria-label]="i18n.t('dashboard.addLocationToBucketAria')"
+            >
+              <mat-icon aria-hidden="true" class="h-[16px] w-[16px] text-[16px]">
+                add
+              </mat-icon>
+            </button>
+          </div>
+        </div>
+
+        @if (!isListCollapsed(list.id)) {
+          @if (list.description) {
+            <p class="mt-1 mb-2 truncate pl-1 text-[11px] text-slate-500" [title]="list.description">
+              {{ list.description }}
+            </p>
+          }
+
+          <!-- Visited Progress Bar (derived from unfiltered list totals) -->
+          <div class="mt-1.5 mb-2.5 flex items-center gap-2">
+            <div class="h-1 flex-1 overflow-hidden rounded-full bg-slate-900/8">
+              <div
+                class="h-full rounded-full transition-all duration-300"
+                [style.width.%]="getVisitedPercent(list)"
+                [style.backgroundColor]="getSafeColor(list.color)"
+              ></div>
+            </div>
+            <span class="shrink-0 font-mono text-[9.5px] text-slate-500">
+              {{ getVisitedRatioLabel(list) }}
+            </span>
+          </div>
+
+          <!-- Items Drop Zone -->
+          <div
+            class="flex min-h-6 flex-col gap-1.5"
+            cdkDropList
+            [cdkDropListData]="list.id"
+            [cdkDropListDisabled]="!canDrag()"
+            (cdkDropListDropped)="onDrop($event)"
+          >
+            @for (item of list.items; track item.id) {
+              @let key = itemKey(list.id, item.id);
+              @let linkedTrip = getLinkedTrip(item);
+              @let safeUrl = getSafeUrl(item);
+              @let catMeta = getCategoryMeta(item.category);
+              <article
+                [id]="'bucket-item-' + item.id"
+                cdkDrag
+                [cdkDragDisabled]="!canDrag()"
+                [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+                class="group rounded-xl border p-1.5 transition-all"
+                [class]="
+                  highlightedItemKey() === key
+                    ? 'border-[#d95d39] bg-white ring-2 ring-[#d95d39]/30 dark:bg-slate-800/90'
+                    : 'border-transparent bg-[#f6f4ef]/60 hover:border-slate-900/10 hover:bg-white'
+                "
+              >
+                <!-- Line 1: handle/checkbox, visited, clickable name, priority badge, actions -->
+                <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
+                  <div class="flex min-w-0 flex-1 items-center gap-1">
+                    @if (isMultiSelectMode()) {
+                      <label
+                        class="flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-900/5 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+                      >
+                        <input
+                          type="checkbox"
+                          class="h-4 w-4 cursor-pointer rounded accent-[#d95d39]"
+                          [checked]="isSelected(list.id, item.id)"
+                          [attr.aria-label]="item.name"
+                          (change)="toggleSelection(list.id, item.id)"
+                        />
+                      </label>
+                    } @else if (canDrag()) {
+                      <span
+                        cdkDragHandle
+                        class="touch-drag-handle flex min-h-10 w-7 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing pointer-fine:min-h-7 pointer-fine:h-7 pointer-fine:w-5"
+                      >
+                        <mat-icon aria-hidden="true" class="h-[16px] w-[16px] text-[16px]">
+                          drag_indicator
+                        </mat-icon>
+                      </span>
+                    }
+
+                    <button
+                      type="button"
+                      (click)="toggleVisited.emit({listId: list.id, itemId: item.id})"
+                      class="flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+                      [attr.aria-label]="
+                        item.visited
+                          ? i18n.t('dashboard.markNotVisitedAria', {name: item.name})
+                          : i18n.t('dashboard.markVisitedAria', {name: item.name})
+                      "
+                    >
+                      <span
+                        class="flex h-5 w-5 items-center justify-center rounded border transition-colors pointer-fine:h-4 pointer-fine:w-4"
+                        [class]="
+                          item.visited
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-300 bg-white text-transparent hover:border-[#d95d39]'
+                        "
+                      >
+                        <mat-icon
+                          aria-hidden="true"
+                          class="h-[13px] w-[13px] text-[13px] pointer-fine:h-[12px] pointer-fine:w-[12px] pointer-fine:text-[12px]"
+                        >
+                          check
+                        </mat-icon>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      (click)="focusItem.emit({listId: list.id, item})"
+                      class="min-h-10 min-w-[72px] flex-1 cursor-pointer truncate rounded-lg px-0.5 text-left text-xs font-medium transition-colors hover:text-[#b84323] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/25 pointer-fine:min-h-7"
+                      [class]="item.visited ? 'line-through text-slate-400' : 'text-slate-800'"
+                      [title]="item.name"
+                    >
+                      {{ item.name }}
+                    </button>
+
+                    @if (item.priority === 'high') {
+                      <span
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#d95d39]/12 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[#b84323]"
+                      >
+                        <span class="h-1.5 w-1.5 rounded-full bg-[#d95d39]"></span>
+                        {{ i18n.t('bucket.priorityHigh') }}
+                      </span>
+                    }
+                  </div>
+
+                  @if (!isMultiSelectMode()) {
+                    <div
+                      class="flex shrink-0 items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100"
+                      [class]="
+                        promotingItemKey() === key
+                          ? 'opacity-100'
+                          : 'opacity-100 [@media(hover:hover)]:opacity-0'
+                      "
+                    >
+                      <button
+                        type="button"
+                        (click)="togglePromotePanel(list.id, item.id)"
+                        class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-slate-900/5 hover:text-[#d95d39] pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+                        [class]="promotingItemKey() === key ? 'text-[#d95d39]' : 'text-slate-400'"
+                        [attr.aria-expanded]="promotingItemKey() === key"
+                        [title]="i18n.t('dashboard.planTripTitle')"
+                        [attr.aria-label]="i18n.t('dashboard.planTripAria', {name: item.name})"
+                      >
+                        <mat-icon
+                          aria-hidden="true"
+                          class="h-[15px] w-[15px] text-[15px] pointer-fine:h-[14px] pointer-fine:w-[14px] pointer-fine:text-[14px]"
+                        >
+                          flight_takeoff
+                        </mat-icon>
+                      </button>
+                      <button
+                        type="button"
+                        (click)="editItem.emit({listId: list.id, item})"
+                        class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-900 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+                        [title]="i18n.t('dashboard.editLocationTitle')"
+                        [attr.aria-label]="i18n.t('common.edit') + ' ' + item.name"
+                      >
+                        <mat-icon
+                          aria-hidden="true"
+                          class="h-[15px] w-[15px] text-[15px] pointer-fine:h-[14px] pointer-fine:w-[14px] pointer-fine:text-[14px]"
+                        >
+                          edit
+                        </mat-icon>
+                      </button>
+                      <button
+                        type="button"
+                        (click)="removeItem.emit({listId: list.id, itemId: item.id})"
+                        class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 pointer-fine:min-h-7 pointer-fine:min-w-7 pointer-fine:h-7 pointer-fine:w-7"
+                        [title]="i18n.t('dashboard.removeLocationTitle')"
+                        [attr.aria-label]="i18n.t('dashboard.removeAria', {name: item.name})"
+                      >
+                        <mat-icon
+                          aria-hidden="true"
+                          class="h-[15px] w-[15px] text-[15px] pointer-fine:h-[14px] pointer-fine:w-[14px] pointer-fine:text-[14px]"
+                        >
+                          delete
+                        </mat-icon>
+                      </button>
+                    </div>
+                  }
+                </div>
+
+                <!-- Line 2: metadata chips, external link, 1-line notes, linked trip pill -->
+                @if (catMeta || item.bestSeason || safeUrl || item.notes || linkedTrip) {
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-2 text-[10.5px]">
+                    @if (catMeta) {
+                      <span
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium"
+                        [class]="catMeta.badgeClass"
+                      >
+                        <mat-icon aria-hidden="true" class="h-[12px] w-[12px] text-[12px]">
+                          {{ catMeta.icon }}
+                        </mat-icon>
+                        <span>{{ i18n.t(catMeta.labelKey) }}</span>
+                      </span>
+                    }
+
+                    @if (item.bestSeason) {
+                      <span
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-slate-900/6 px-1.5 py-0.5 font-mono text-[10px] text-slate-600"
+                      >
+                        {{ item.bestSeason }}
+                      </span>
+                    }
+
+                    @if (linkedTrip) {
+                      <a
+                        [routerLink]="['/trip', linkedTrip.id]"
+                        class="inline-flex min-h-10 max-w-full shrink-0 items-center gap-0.5 rounded-full bg-teal-500/12 px-2 py-0.5 font-medium text-teal-800 transition-colors hover:bg-teal-500/20 pointer-fine:min-h-6 dark:bg-teal-400/18"
+                        [title]="i18n.t('bucket.inTripBadge', {trip: linkedTrip.name})"
+                      >
+                        <span class="truncate">
+                          {{ i18n.t('bucket.inTripBadge', {trip: linkedTrip.name}) }}
+                        </span>
+                        <mat-icon aria-hidden="true" class="h-[12px] w-[12px] shrink-0 text-[12px]">
+                          north_east
+                        </mat-icon>
+                      </a>
+                    }
+
+                    @if (safeUrl) {
+                      <a
+                        [href]="safeUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        [attr.aria-label]="i18n.t('bucket.openLinkAria', {name: item.name})"
+                        [title]="safeUrl"
+                        class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-[#d95d39] pointer-fine:min-h-6 pointer-fine:min-w-6"
+                      >
+                        <mat-icon aria-hidden="true" class="h-[13px] w-[13px] text-[13px]">
+                          open_in_new
+                        </mat-icon>
+                      </a>
+                    }
+
+                    @if (item.notes) {
+                      <span
+                        class="min-w-0 flex-1 truncate italic text-slate-500"
+                        [title]="item.notes"
+                      >
+                        {{ item.notes }}
+                      </span>
+                    }
+                  </div>
+                }
+
+                <!-- Inline Smart Promotion Panel -->
+                @if (!isMultiSelectMode() && promotingItemKey() === key) {
+                  <div class="mt-2 flex flex-col gap-2 border-t border-slate-900/8 pt-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        (click)="onPromoteNew(list.id, item.id)"
+                        class="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#d95d39] pointer-fine:min-h-7 pointer-fine:px-2.5"
+                      >
+                        <mat-icon aria-hidden="true" class="h-[13px] w-[13px] text-[13px]">
+                          add
+                        </mat-icon>
+                        <span>{{ i18n.t('dashboard.newTrip') }}</span>
+                      </button>
+                    </div>
+
+                    @if (plannedTrips().length > 0) {
+                      <div class="flex flex-col gap-1.5">
+                        @for (planned of plannedTrips(); track planned.id) {
+                          <div
+                            class="flex flex-col gap-1.5 rounded-xl border border-slate-900/8 bg-white/80 p-2"
+                          >
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-800">
+                                <span
+                                  class="h-2 w-2 shrink-0 rounded-full"
+                                  [style.backgroundColor]="getSafeColor(planned.color, '#d95d39')"
+                                ></span>
+                                <span class="truncate">{{ planned.name }}</span>
+                              </span>
+                              <button
+                                type="button"
+                                [attr.data-testid]="'promote-stop-' + planned.id"
+                                (click)="onPromoteToStop(list.id, item.id, planned.id)"
+                                class="min-h-10 shrink-0 cursor-pointer rounded-lg border border-slate-900/12 bg-[#f6f4ef]/60 px-2.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#d95d39] hover:text-[#b84323] pointer-fine:min-h-7 pointer-fine:px-2"
+                              >
+                                {{ i18n.t('bucket.addAsStop') }}
+                              </button>
+                            </div>
+
+                            @if (planned.stops.length >= 1) {
+                              <div class="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  [attr.data-testid]="'promote-idea-' + planned.id"
+                                  (click)="onPromoteToIdea(list.id, item, planned)"
+                                  class="min-h-10 shrink-0 cursor-pointer rounded-lg border border-slate-900/12 bg-[#f6f4ef]/60 px-2.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#d95d39] hover:text-[#b84323] pointer-fine:min-h-7 pointer-fine:px-2"
+                                >
+                                  {{ i18n.t('bucket.addToIdeas') }}
+                                </button>
+                                <span aria-hidden="true" class="text-[11px] text-slate-400">→</span>
+                                <select
+                                  [attr.data-testid]="'idea-stop-select-' + planned.id"
+                                  [attr.aria-label]="i18n.t('draftPin.targetStopAria')"
+                                  (change)="onIdeaStopChange(list.id, item.id, planned.id, $event)"
+                                  class="min-h-10 min-w-0 flex-1 cursor-pointer rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] text-slate-700 focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20 pointer-fine:min-h-7"
+                                >
+                                  @for (stop of planned.stops; track stop.id) {
+                                    <option
+                                      [value]="stop.id"
+                                      [selected]="stop.id === getSelectedIdeaStopId(list.id, item, planned)"
+                                    >
+                                      {{ stop.name }}
+                                    </option>
+                                  }
+                                </select>
+                              </div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </article>
+            } @empty {
+              <p class="py-3 text-center text-xs italic text-slate-500">
+                {{
+                  hasActiveFilters()
+                    ? i18n.t('bucket.noMatches')
+                    : i18n.t('dashboard.noLocationsYet')
+                }}
+              </p>
+            }
+          </div>
+        }
+      </section>
+    } @empty {
+      @if (effectiveAllLists().length === 0) {
+        <div
+          class="rounded-2xl border border-dashed border-slate-900/15 bg-white/60 p-6 text-center"
+        >
+          <p class="mb-3 text-xs italic text-slate-500">
+            {{ i18n.t('dashboard.noBucketListsYet') }}
+          </p>
+          <button
+            type="button"
+            (click)="createList.emit()"
+            class="min-h-10 cursor-pointer text-xs font-semibold text-[#b84323] hover:underline"
+          >
+            {{ i18n.t('dashboard.createFirstList') }}
+          </button>
+        </div>
+      } @else {
+        <div
+          class="rounded-2xl border border-dashed border-slate-900/15 bg-white/60 p-5 text-center"
+        >
+          <p class="text-xs italic text-slate-500">
+            {{ i18n.t('bucket.noMatches') }}
+          </p>
+        </div>
+      }
+    }
+  </div>
+
+  <!-- Sticky Multi-Select Action Bar -->
+  @if (isMultiSelectMode() && selectedSelections().length > 0) {
+    <div
+      role="region"
+      [attr.aria-label]="i18n.t('bucket.selectedCount', {count: selectedSelections().length})"
+      class="hud-glass-elevated sticky bottom-0 z-20 flex flex-col gap-2 rounded-2xl border border-slate-900/12 p-3"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-mono text-[11px] font-semibold text-slate-800">
+          {{ i18n.t('bucket.selectedCount', {count: selectedSelections().length}) }}
+        </span>
+        <button
+          type="button"
+          (click)="clearSelections()"
+          class="min-h-10 cursor-pointer rounded-lg px-2 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-900 pointer-fine:min-h-7"
+        >
+          {{ i18n.t('bucket.clearSelection') }}
+        </button>
+      </div>
+
+      <input
+        type="text"
+        data-testid="multi-select-trip-name"
+        [attr.aria-label]="i18n.t('bucket.tripNamePlaceholder')"
+        [placeholder]="suggestedTripName() || i18n.t('bucket.tripNamePlaceholder')"
+        [value]="multiSelectTripName()"
+        (input)="onMultiSelectNameInput($event)"
+        class="min-h-10 w-full rounded-xl border border-slate-900/12 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+      />
+
+      <button
+        type="button"
+        (click)="submitMultiSelectTrip()"
+        class="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#d95d39] px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#c24f2d]"
+      >
+        <mat-icon aria-hidden="true" class="h-[15px] w-[15px] text-[15px]">
+          flight_takeoff
+        </mat-icon>
+        <span>
+          {{ i18n.t('bucket.planTripAction', {count: selectedSelections().length}) }}
+        </span>
+      </button>
+    </div>
+  }
+</div>

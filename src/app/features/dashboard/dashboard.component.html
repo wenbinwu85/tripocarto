@@ -248,16 +248,18 @@
           @case ('bucket') {
             <app-dashboard-bucket-lists
               [bucketLists]="tripService.bucketLists()"
+              [allBucketLists]="tripService.bucketLists()"
               [plannedTrips]="tripService.plannedTrips()"
+              [allTrips]="tripService.trips()"
               (createList)="openBucketListModal()"
               (editList)="openBucketListModal($event)"
               (addItem)="openBucketListItemModal($event)"
               (editItem)="openBucketListItemModal($event.listId, $event.item)"
               (removeItem)="tripService.removeBucketListItem($event.listId, $event.itemId)"
-              (toggleVisited)="toggleVisited($event.listId, $event.item)"
-              (reorderList)="tripService.reorderBucketList($event.listId, $event.previousIndex, $event.currentIndex)"
+              (toggleVisited)="toggleVisited($event.listId, $event.itemId)"
+              (moveItem)="tripService.moveBucketListItem($event.fromListId, $event.toListId, $event.previousIndex, $event.currentIndex)"
               (promoteToNewTrip)="promoteToNewTrip($event.listId, $event.itemId)"
-              (promoteToExistingTrip)="promoteToExistingTrip($event.listId, $event.itemId, $event.tripId)"
+              (promoteToStop)="promoteToExistingTrip($event.listId, $event.itemId, $event.tripId)"
             />
           }
 

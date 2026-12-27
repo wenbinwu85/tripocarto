@@ -192,11 +192,8 @@ export class DashboardComponent {
     this.editingBucketListItem.set(null);
   }
 
-  protected toggleVisited(listId: string, item: BucketListItem): void {
-    this.tripService.updateBucketListItem(listId, {
-      ...item,
-      visited: !item.visited,
-    });
+  protected toggleVisited(listId: string, itemId: string): void {
+    this.tripService.toggleBucketListItemVisited(listId, itemId);
   }
 
   private compareTrips(a: Trip, b: Trip, sortBy: TripSortOption): number {
