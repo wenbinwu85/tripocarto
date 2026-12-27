@@ -193,17 +193,8 @@ export class DashboardComponent {
 
     const filtered: BucketList[] = [];
     for (const list of lists) {
-      const listMatchesQuery = Boolean(
-        query && list.name.toLowerCase().includes(query),
-      );
       const items = list.items.filter(item =>
-        this.itemMatchesBucketFilters(
-          item,
-          listMatchesQuery,
-          status,
-          category,
-          query,
-        ),
+        this.itemMatchesBucketFilters(item, list.name, status, category, query),
       );
       if (items.length > 0) {
         filtered.push({...list, items});
@@ -632,7 +623,7 @@ export class DashboardComponent {
 
   private itemMatchesBucketFilters(
     item: BucketListItem,
-    listMatchesQuery: boolean,
+    listName: string,
     status: BucketStatusFilter,
     category: ActivityCategory | 'all',
     query: string,
@@ -640,15 +631,22 @@ export class DashboardComponent {
     if (status === 'visited' && !item.visited) return false;
     if (status === 'unvisited' && item.visited) return false;
     if (category !== 'all' && item.category !== category) return false;
-    if (query && !listMatchesQuery) {
-      const matchesText =
-        item.name.toLowerCase().includes(query) ||
-        (item.notes?.toLowerCase().includes(query) ?? false) ||
-        (item.countryName?.toLowerCase().includes(query) ?? false) ||
-        (item.bestSeason?.toLowerCase().includes(query) ?? false);
-      if (!matchesText) return false;
-    }
-    return true;
+    return this.itemMatchesSearchQuery(item, listName, query);
+  }
+
+  private itemMatchesSearchQuery(
+    item: BucketListItem,
+    listName: string,
+    query: string,
+  ): boolean {
+    if (!query) return true;
+    return (
+      listName.toLowerCase().includes(query) ||
+      item.name.toLowerCase().includes(query) ||
+      (item.notes?.toLowerCase().includes(query) ?? false) ||
+      (item.countryName?.toLowerCase().includes(query) ?? false) ||
+      (item.bestSeason?.toLowerCase().includes(query) ?? false)
+    );
   }
 
   private resolveOrCreateBucketListId(listId: string | null): string | null {
@@ -710,7 +708,7 @@ export class DashboardComponent {
       this.collapsedRailForTargeting = false;
       this.ensureListExpanded(listId);
       if (clearBlockingFilters) {
-        this.clearBlockingFiltersForItem(item);
+        this.clearBlockingFiltersForItem(listId, item);
       }
     }
 
@@ -730,7 +728,10 @@ export class DashboardComponent {
     });
   }
 
-  private clearBlockingFiltersForItem(item: BucketListItem): void {
+  private clearBlockingFiltersForItem(
+    listId: string,
+    item: BucketListItem,
+  ): void {
     const status = this.bucketStatusFilter();
     if (
       (status === 'visited' && !item.visited) ||
@@ -741,6 +742,15 @@ export class DashboardComponent {
     const category = this.bucketCategoryFilter();
     if (category !== 'all' && item.category !== category) {
       this.bucketCategoryFilter.set('all');
+    }
+    const query = this.tripService.searchQuery().toLowerCase().trim();
+    if (query) {
+      const listName =
+        this.tripService.bucketLists().find(list => list.id === listId)?.name ??
+        '';
+      if (!this.itemMatchesSearchQuery(item, listName, query)) {
+        this.tripService.searchQuery.set('');
+      }
     }
   }
 

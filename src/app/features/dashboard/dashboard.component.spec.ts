@@ -595,6 +595,99 @@ describe('DashboardComponent (Atlas Bucket Studio)', () => {
     getElSpy.mockRestore();
   });
 
+  it('clears non-matching searchQuery on View in list and post-save reveal while keeping matching searchQuery', () => {
+    // 1. View in list from journeys while non-matching searchQuery is active clears it so item is revealed.
+    component.activeSection.set('journeys');
+    tripService.searchQuery.set('Kyoto');
+    fixture.detectChanges();
+
+    getStubMap().bucketItemSelect.emit({
+      listId: listAId,
+      itemId: itemUnvisitedSightId,
+    });
+    fixture.detectChanges();
+    expect(component.activeSection()).toBe('bucket');
+    expect(tripService.searchQuery()).toBe('');
+    expect(
+      getStubMap()
+        .bucketLists()
+        .flatMap(l => l.items.map(i => i.id)),
+    ).toContain(itemUnvisitedSightId);
+
+    // 2. View in list from journeys while searchQuery matches parent list / item keeps searchQuery intact.
+    component.activeSection.set('journeys');
+    tripService.searchQuery.set('Andes Dreams');
+    fixture.detectChanges();
+
+    getStubMap().bucketItemSelect.emit({
+      listId: listAId,
+      itemId: itemUnvisitedSightId,
+    });
+    fixture.detectChanges();
+    expect(tripService.searchQuery()).toBe('Andes Dreams');
+    expect(
+      getStubMap()
+        .bucketLists()
+        .flatMap(l => l.items.map(i => i.id)),
+    ).toContain(itemUnvisitedSightId);
+
+    // 3. Matching item countryName also keeps searchQuery.
+    component.activeSection.set('calendar');
+    tripService.searchQuery.set('peru');
+    fixture.detectChanges();
+    getStubMap().bucketItemSelect.emit({
+      listId: listAId,
+      itemId: itemUnvisitedSightId,
+    });
+    fixture.detectChanges();
+    expect(tripService.searchQuery()).toBe('peru');
+
+    // 4. Ghost Pin save with non-matching searchQuery clears it so new item is visible in rail and map.
+    vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(of(null));
+    tripService.searchQuery.set('nonexistent-query');
+    getStubMap().mapClick.emit({lat: 47.5622, lng: 13.6493});
+    fixture.detectChanges();
+    getDraftCardCmp()!.saveToList.emit({
+      listId: listBId,
+      name: 'Hallstatt',
+      lat: 47.5622,
+      lng: 13.6493,
+      countryCode: 'AT',
+      countryName: 'Austria',
+      category: 'sight',
+      priority: 'normal',
+    });
+    fixture.detectChanges();
+    expect(tripService.searchQuery()).toBe('');
+    expect(
+      getBucketListsCmp()
+        .bucketLists()
+        .flatMap(l => l.items.map(i => i.name)),
+    ).toContain('Hallstatt');
+
+    // 5. Quick-Add with non-matching searchQuery clears it so new item is visible.
+    tripService.searchQuery.set('still-nonexistent');
+    getBucketListsCmp().quickAddPlace.emit({
+      listId: listBId,
+      result: {
+        name: 'Uji',
+        displayName: 'Uji, Japan',
+        lat: 34.8844,
+        lng: 135.8007,
+        country: 'Japan',
+        countryCode: 'JP',
+        kind: 'city',
+      },
+    });
+    fixture.detectChanges();
+    expect(tripService.searchQuery()).toBe('');
+    expect(
+      getStubMap()
+        .bucketLists()
+        .flatMap(l => l.items.map(i => i.name)),
+    ).toContain('Uji');
+  });
+
   it('Escape cancels bucketPinTargetListId before dashboardDraftPin and respects event.defaultPrevented', () => {
     vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(of(null));
 
@@ -698,7 +791,7 @@ describe('DashboardComponent (Atlas Bucket Studio)', () => {
     expect(aside.getAttribute('aria-hidden')).toBeNull();
   });
 
-  it('uses desktop bottom-center docking classes, pointer-events wrapper, and keeps desktop rail open when draft pin opens', () => {
+  it('uses non-overlapping desktop dock classes across md-lg and xl, pointer-events wrapper, and keeps desktop rail open when draft pin opens', () => {
     vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(of(null));
 
     component.activeSection.set('bucket');
@@ -712,15 +805,24 @@ describe('DashboardComponent (Atlas Bucket Studio)', () => {
     const dock = fixture.nativeElement.querySelector(
       '[data-testid="dashboard-draft-pin-dock"]',
     ) as HTMLElement;
+    expect(dock.className).toContain('fixed');
+    expect(dock.className).toContain('inset-x-3');
+    expect(dock.className).toContain(
+      'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]',
+    );
+    expect(dock.className).toContain('z-40');
     expect(dock.className).toContain('md:fixed');
-    expect(dock.className).toContain('md:bottom-16');
+    expect(dock.className).toContain('md:bottom-[160px]');
     expect(dock.className).toContain('md:left-[432px]');
     expect(dock.className).toContain('md:right-4');
     expect(dock.className).toContain('md:z-30');
     expect(dock.className).toContain('md:flex');
     expect(dock.className).toContain('md:justify-center');
+    expect(dock.className).toContain('xl:right-[392px]');
+    expect(dock.className).toContain('xl:bottom-16');
     expect(dock.className).toContain('pointer-events-none');
     expect(dock.firstElementChild?.className).toContain('pointer-events-auto');
+    expect(dock.firstElementChild?.className).toContain('md:max-w-[540px]');
   });
 
   it('focuses map at zoom 14 for venue categories and zoom 13 otherwise, and wires popup/selection bridge actions', () => {

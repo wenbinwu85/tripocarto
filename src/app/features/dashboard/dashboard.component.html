@@ -306,9 +306,9 @@
   @if (dashboardDraftPin(); as draft) {
     <div
       data-testid="dashboard-draft-pin-dock"
-      class="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 md:fixed md:inset-x-auto md:right-4 md:bottom-16 md:left-[432px] md:z-30 md:flex md:justify-center"
+      class="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 md:fixed md:inset-x-auto md:right-4 md:bottom-[160px] md:left-[432px] md:z-30 md:flex md:justify-center xl:right-[392px] xl:bottom-16"
     >
-      <div class="pointer-events-auto w-full md:max-w-[560px]">
+      <div class="pointer-events-auto w-full md:max-w-[540px]">
         <app-dashboard-bucket-draft-card
           [draftPin]="draft"
           [bucketLists]="tripService.bucketLists()"
