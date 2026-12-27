@@ -206,11 +206,11 @@ const CATEGORY_OPTIONS: readonly CategoryOption[] = [
       <!-- Action bar -->
       <div class="mt-3 flex flex-col gap-2 border-t border-slate-900/8 pt-3">
         <!-- Route Stop + days stepper -->
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             (click)="onAddStop()"
-            class="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#d95d39] px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#c24c2a] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/45"
+            class="inline-flex min-h-10 min-w-[8.5rem] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#d95d39] px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#c24c2a] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/45"
           >
             <mat-icon class="h-[16px] w-[16px] shrink-0 text-[16px]">
               add_location_alt

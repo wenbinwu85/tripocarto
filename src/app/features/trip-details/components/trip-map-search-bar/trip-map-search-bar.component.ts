@@ -230,6 +230,7 @@ export class TripMapSearchBarComponent {
 
   private readonly search$ = new Subject<string>();
   private readonly cancelSearch$ = new Subject<void>();
+  private hasPendingDebounce = false;
 
   constructor() {
     merge(
@@ -240,6 +241,9 @@ export class TripMapSearchBarComponent {
         switchMap(q =>
           q === null ? of(null) : timer(300).pipe(map(() => q)),
         ),
+        tap(() => {
+          this.hasPendingDebounce = false;
+        }),
         distinctUntilChanged(),
         tap(q => {
           const valid = q !== null && q.length >= 2;
@@ -293,6 +297,7 @@ export class TripMapSearchBarComponent {
       this.cancelPendingSearch();
       return;
     }
+    this.hasPendingDebounce = true;
     this.search$.next(value);
   }
 
@@ -345,7 +350,7 @@ export class TripMapSearchBarComponent {
       this.collapseSearch();
       return true;
     }
-    if (this.showDropdown() || this.isSearching()) {
+    if (this.showDropdown() || this.isSearching() || this.hasPendingDebounce) {
       this.cancelPendingSearch();
       return true;
     }
@@ -375,6 +380,7 @@ export class TripMapSearchBarComponent {
   }
 
   private cancelPendingSearch(): void {
+    this.hasPendingDebounce = false;
     this.isSearching.set(false);
     this.isDropdownOpen.set(false);
     this.cancelSearch$.next();

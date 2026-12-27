@@ -54,12 +54,15 @@
         </div>
       }
 
-      <!-- Unified Left Floating Journey Rail (no overflow-hidden so upward footer popovers render freely) -->
-      @if (!isDossierCollapsed()) {
-        <aside
-          [attr.aria-label]="i18n.t('details.dossierAria')"
-          class="hud-glass hud-enter fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-3 z-20 flex flex-col rounded-[24px] focus-within:z-[45] lg:top-4 lg:right-auto lg:bottom-4 lg:left-4 lg:w-[400px]"
-        >
+      <!-- Unified Left Floating Journey Rail (kept mounted when collapsed to preserve form edits and viewMode; no overflow-hidden so upward footer popovers render freely) -->
+      <aside
+        [attr.aria-label]="i18n.t('details.dossierAria')"
+        [attr.aria-hidden]="isDossierCollapsed() ? 'true' : null"
+        [attr.inert]="isDossierCollapsed() ? '' : null"
+        [class.hidden]="isDossierCollapsed()"
+        [class.flex]="!isDossierCollapsed()"
+        class="hud-glass hud-enter fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-3 z-20 flex-col rounded-[24px] focus-within:z-[45] lg:top-4 lg:right-auto lg:bottom-4 lg:left-4 lg:w-[400px]"
+      >
           <!-- Clipped Top Accent + Compact Fixed Header -->
           <div class="shrink-0 rounded-t-[24px] border-b border-slate-900/8">
             <div class="overflow-hidden rounded-t-[24px]">
@@ -408,10 +411,9 @@
 
           <!-- Fixed Bottom Bar (no overflow-hidden so top-start popovers open freely above) -->
           <div class="relative shrink-0 rounded-b-[24px] border-t border-slate-900/8 bg-[#f3f0ea]/50 px-3.5 py-2">
-            <app-header-actions menuPlacement="top-start" />
+            <app-header-actions #asideHeaderActions menuPlacement="top-start" />
           </div>
-        </aside>
-      }
+      </aside>
 
       <!-- Top-Center Floating Map Search Bar -->
       <div
@@ -432,11 +434,11 @@
       <!-- Single Draft Ghost-Pin Card (docked under search bar on desktop, bottom sheet on mobile) -->
       @if (draftPin(); as activeDraft) {
         <div
-          class="pointer-events-none fixed z-30 flex"
+          class="pointer-events-none fixed flex"
           [class]="draftPinPositionClass()"
         >
           <app-trip-draft-pin-card
-            class="pointer-events-auto w-full max-w-md"
+            class="pointer-events-auto w-full max-w-md lg:max-w-[min(28rem,calc(100vw-2rem))]"
             [draftPin]="activeDraft"
             [schedule]="currentSchedule"
             [stops]="currentTrip.stops"

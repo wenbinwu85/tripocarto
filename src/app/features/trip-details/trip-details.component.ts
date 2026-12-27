@@ -135,6 +135,9 @@ export class TripDetailsComponent {
     viewChild<ElementRef<HTMLElement>>('moreMenuContainer');
   private readonly mapComponent = viewChild(MapComponent);
   private readonly mapSearchBar = viewChild(TripMapSearchBarComponent);
+  private readonly asideHeaderActions = viewChild<HeaderActionsComponent>(
+    'asideHeaderActions',
+  );
   private readonly headerActionsList = viewChildren(HeaderActionsComponent);
 
   protected readonly tabDefinitions: {
@@ -223,7 +226,6 @@ export class TripDetailsComponent {
     () =>
       this.viewportWidth() >= 1024 &&
       this.viewportWidth() < 1280 &&
-      !this.isDossierCollapsed() &&
       this.isTabsExpanded(),
   );
 
@@ -341,7 +343,9 @@ export class TripDetailsComponent {
         : `${visibility} top-[calc(4.25rem+env(safe-area-inset-top))] right-3 left-3 justify-center lg:top-4 lg:left-[432px] lg:right-[calc(min(480px,100vw-456px)+32px)]`;
     }
     if (drawerOpen && collapsed) {
-      return `${visibility} top-[calc(4.25rem+env(safe-area-inset-top))] right-3 left-3 justify-center lg:top-4 lg:left-[300px] lg:right-[calc(min(480px,100vw-456px)+32px)]`;
+      return compact
+        ? `${visibility} top-[calc(4.25rem+env(safe-area-inset-top))] right-3 left-3 justify-end lg:top-4 lg:left-[300px] lg:right-[calc(min(480px,100vw-456px)+32px)]`
+        : `${visibility} top-[calc(4.25rem+env(safe-area-inset-top))] right-3 left-3 justify-center lg:top-4 lg:left-[300px] lg:right-[calc(min(480px,100vw-456px)+32px)]`;
     }
     if (collapsed) {
       return `${visibility} top-[calc(4.25rem+env(safe-area-inset-top))] right-3 left-3 justify-center lg:top-4 lg:left-[300px] lg:right-[264px]`;
@@ -358,16 +362,18 @@ export class TripDetailsComponent {
 
     if (drawerOpen && !collapsed) {
       return compact
-        ? `${mobileBase} justify-center lg:top-[4.5rem] lg:right-[calc(min(480px,100vw-456px)+32px)] lg:bottom-auto lg:left-auto lg:justify-end`
-        : `${mobileBase} justify-center lg:top-[4.5rem] lg:right-[calc(min(480px,100vw-456px)+32px)] lg:bottom-auto lg:left-[432px]`;
+        ? `z-[45] ${mobileBase} justify-center lg:top-[4.5rem] lg:right-4 lg:bottom-auto lg:left-[432px] lg:justify-end`
+        : `z-30 ${mobileBase} justify-center lg:top-[4.5rem] lg:right-[calc(min(480px,100vw-456px)+32px)] lg:bottom-auto lg:left-[432px]`;
     }
     if (drawerOpen && collapsed) {
-      return `${mobileBase} justify-center lg:top-[4.5rem] lg:right-[calc(min(480px,100vw-456px)+32px)] lg:bottom-auto lg:left-[300px]`;
+      return compact
+        ? `z-[45] ${mobileBase} justify-center lg:top-[4.5rem] lg:right-4 lg:bottom-auto lg:left-[300px] lg:justify-end`
+        : `z-30 ${mobileBase} justify-center lg:top-[4.5rem] lg:right-[calc(min(480px,100vw-456px)+32px)] lg:bottom-auto lg:left-[300px]`;
     }
     if (collapsed) {
-      return `${mobileBase} justify-center lg:top-[4.5rem] lg:right-[264px] lg:bottom-auto lg:left-[300px]`;
+      return `z-30 ${mobileBase} justify-center lg:top-[4.5rem] lg:right-[264px] lg:bottom-auto lg:left-[300px]`;
     }
-    return `${mobileBase} justify-center lg:top-[4.5rem] lg:right-[264px] lg:bottom-auto lg:left-[432px]`;
+    return `z-30 ${mobileBase} justify-center lg:top-[4.5rem] lg:right-[264px] lg:bottom-auto lg:left-[432px]`;
   });
 
   private readonly packedCount = computed(
@@ -409,6 +415,16 @@ export class TripDetailsComponent {
         this.showEditNotesModal.set(false);
         this.showEditTripModal.set(false);
         this.collapsedRailForTargeting = false;
+      });
+    });
+
+    // Dismiss any open rail popovers when collapsing so hidden menus never intercept Escape.
+    effect(() => {
+      if (!this.isDossierCollapsed()) return;
+      untracked(() => {
+        this.isMoreMenuOpen.set(false);
+        this.confirmDeleteTrip.set(false);
+        this.asideHeaderActions()?.dismissOverlay();
       });
     });
 

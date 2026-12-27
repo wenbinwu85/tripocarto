@@ -335,24 +335,50 @@ describe('TripDetailsComponent (v3)', () => {
     );
   });
 
-  it('enables compact search bar at width 1100 with both panels open, and hides mobile bottom utility dock when draftPin is active at width 390', () => {
+  it('enables compact search bar and non-overlapping Draft Pin slot at width 1024 with drawer open (rail open and collapsed), and hides mobile bottom dock when draftPin is active at width 390', () => {
     const searchBar = fixture.debugElement.query(
       By.directive(TripMapSearchBarComponent),
     ).componentInstance as TripMapSearchBarComponent;
     const el = fixture.nativeElement as HTMLElement;
 
-    // 1. width = 1100, rail open, right drawer open -> compact = true
-    window.innerWidth = 1100;
+    // 1. width = 1024, rail open, right drawer open -> compact = true
+    window.innerWidth = 1024;
     window.dispatchEvent(new Event('resize'));
     fixture.componentInstance.isDossierCollapsed.set(false);
     fixture.componentInstance.isTabsExpanded.set(true);
     fixture.detectChanges();
     expect(searchBar.compact()).toBe(true);
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain('z-[45]');
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain(
+      'lg:left-[432px]',
+    );
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain(
+      'lg:right-4',
+    );
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain(
+      'lg:justify-end',
+    );
+
+    // width = 1024, rail collapsed, right drawer open -> compact = true
+    fixture.componentInstance.isDossierCollapsed.set(true);
+    fixture.detectChanges();
+    expect(searchBar.compact()).toBe(true);
+    expect(fixture.componentInstance.searchOverlayPositionClass()).toContain(
+      'justify-end',
+    );
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain('z-[45]');
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain(
+      'lg:left-[300px]',
+    );
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain(
+      'lg:right-4',
+    );
 
     // Drawer closed -> compact = false
     fixture.componentInstance.isTabsExpanded.set(false);
     fixture.detectChanges();
     expect(searchBar.compact()).toBe(false);
+    expect(fixture.componentInstance.draftPinPositionClass()).toContain('z-30');
 
     // 2. width = 390 (mobile), collapsed bottom dock visible normally
     window.innerWidth = 390;
@@ -371,6 +397,68 @@ describe('TripDetailsComponent (v3)', () => {
     });
     fixture.detectChanges();
     expect(el.querySelector('nav[aria-label="Quick planner tabs"]')).toBeNull();
+  });
+
+  it('keeps app-trip-journey-rail mounted while hidden during mobile pin targeting and dismisses hidden rail popovers', () => {
+    vi.spyOn(geocodingService, 'reverseGeocode').mockReturnValue(
+      of({
+        name: 'Tokyo Station',
+        displayName: 'Tokyo Station, Japan',
+        lat: 35.6812,
+        lng: 139.7671,
+        kind: 'venue',
+        suggestedCategory: 'transit',
+      }),
+    );
+
+    const el = fixture.nativeElement as HTMLElement;
+    const stubMap = fixture.debugElement.query(By.directive(StubMapComponent))
+      .componentInstance as StubMapComponent;
+
+    window.innerWidth = 390;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+
+    const aside = el.querySelector('aside[aria-label="Trip dossier"]')!;
+    const railBefore = el.querySelector('app-trip-journey-rail')!;
+    expect(railBefore).not.toBeNull();
+    expect(aside.classList.contains('hidden')).toBe(false);
+
+    // Open HeaderActions popover and More menu inside rail before targeting
+    const bellBtn = el.querySelector(
+      'aside app-header-actions button[aria-label="Upcoming trips"]',
+    ) as HTMLButtonElement;
+    bellBtn.click();
+    fixture.componentInstance.isMoreMenuOpen.set(true);
+    fixture.detectChanges();
+    expect(
+      el.querySelector('aside app-header-actions [role="menu"]'),
+    ).not.toBeNull();
+
+    // Trigger mobile Pin on map
+    fixture.componentInstance['onRequestMapPin']({kind: 'activity', dayId});
+    fixture.detectChanges();
+
+    const railDuringTargeting = el.querySelector('app-trip-journey-rail');
+    expect(railDuringTargeting).toBe(railBefore);
+    expect(aside.classList.contains('hidden')).toBe(true);
+    expect(aside.getAttribute('aria-hidden')).toBe('true');
+    expect(aside.hasAttribute('inert')).toBe(true);
+    expect(fixture.componentInstance.isMoreMenuOpen()).toBe(false);
+    expect(el.querySelector('aside app-header-actions [role="menu"]')).toBeNull();
+
+    // Clicking the map captures the pin and restores visibility of the exact same rail instance
+    stubMap.mapClick.emit({lat: 35.6812, lng: 139.7671});
+    fixture.detectChanges();
+
+    const railAfter = el.querySelector('app-trip-journey-rail');
+    expect(railAfter).toBe(railBefore);
+    expect(aside.classList.contains('hidden')).toBe(false);
+    expect(aside.getAttribute('aria-hidden')).toBeNull();
+    expect(aside.hasAttribute('inert')).toBe(false);
+    expect(fixture.componentInstance.capturedPin()?.place.name).toBe(
+      'Tokyo Station',
+    );
   });
 
   it('mounts HeaderActions(top-start) in left rail footer without overflow-hidden and keeps collapsed right dock to 5 tabs without HeaderActions', () => {

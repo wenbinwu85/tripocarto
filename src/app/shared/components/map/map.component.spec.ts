@@ -20,7 +20,10 @@ import {
   MapComponent,
   type MapFitPadding,
 } from './map.component';
-import {buildLocationsSignature} from './map.types';
+import {
+  buildCameraStopsSignature,
+  buildLocationsSignature,
+} from './map.types';
 
 interface FakeMap {
   flyTo: ReturnType<typeof vi.fn>;
@@ -600,6 +603,78 @@ describe('MapComponent stop focus behavior', () => {
     document.dispatchEvent(idleEscape);
     expect(idleEscape.defaultPrevented).toBe(false);
   });
+
+  it('redraws hotel markers and routes without calling fitBounds when stop stay or RouteLeg mode changes while zoomed in', () => {
+    fixture.componentRef.setInput('inTripDetailMode', true);
+    fixture.componentRef.setInput('showActivityPins', true);
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('focusedCoordinate', {
+      lat: 39.9612,
+      lng: -82.9988,
+      zoom: 14,
+      seq: 1,
+    } satisfies FocusedCoordinate);
+    fixture.detectChanges();
+
+    const syncRouteLayersSpy = vi.spyOn(
+      fixture.componentInstance as unknown as {syncRouteLayers: () => void},
+      'syncRouteLayers',
+    );
+    const updateFocusSpy = vi.spyOn(
+      fixture.componentInstance as unknown as {updateFocus: () => void},
+      'updateFocus',
+    );
+    fakeMap.fitBounds.mockClear();
+    fakeMap.easeTo.mockClear();
+
+    const activeHotelTitles = () =>
+      createdMarkers
+        .filter(
+          m =>
+            !m.removed &&
+            m.element?.classList.contains('tripocarto-hotel-wrapper'),
+        )
+        .map(m => m.element?.title);
+
+    // 1. Update stop hotel stay
+    const stayUpdated = createSampleTrip();
+    stayUpdated.stops[0].stay = {
+      name: 'New Boutique Hotel',
+      lat: 39.968,
+      lng: -83.005,
+    };
+    fixture.componentRef.setInput('trips', [stayUpdated]);
+    fixture.detectChanges();
+
+    expect(activeHotelTitles()).toEqual(['New Boutique Hotel (Hotel)']);
+    expect(syncRouteLayersSpy).toHaveBeenCalledTimes(1);
+    expect(updateFocusSpy).not.toHaveBeenCalled();
+    expect(fakeMap.fitBounds).not.toHaveBeenCalled();
+
+    // 2. Clear stop hotel stay and change RouteLeg mode
+    const legAndStayCleared = createSampleTrip();
+    legAndStayCleared.stops[0].stay = undefined;
+    legAndStayCleared.legs[0].mode = 'flight';
+    fixture.componentRef.setInput('trips', [legAndStayCleared]);
+    fixture.detectChanges();
+
+    expect(activeHotelTitles()).toEqual([]);
+    expect(syncRouteLayersSpy).toHaveBeenCalledTimes(2);
+    expect(updateFocusSpy).not.toHaveBeenCalled();
+    expect(fakeMap.fitBounds).not.toHaveBeenCalled();
+
+    // 3. Subsequent fitPadding change still eases focused coordinate instead of refitting bounds
+    fixture.componentRef.setInput('fitPadding', {
+      topLeft: [60, 76],
+      bottomRight: [60, 140],
+    } satisfies MapFitPadding);
+    fixture.detectChanges();
+
+    expect(updateFocusSpy).not.toHaveBeenCalled();
+    expect(fakeMap.fitBounds).not.toHaveBeenCalled();
+    expect(fakeMap.easeTo).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('map-popups and buildLocationsSignature (v3)', () => {
@@ -765,5 +840,29 @@ describe('map-popups and buildLocationsSignature (v3)', () => {
     const reordered = createSampleTrip();
     reordered.stops = [reordered.stops[1], reordered.stops[0]];
     expect(buildLocationsSignature([reordered], [])).not.toBe(baseSig);
+  });
+
+  it('buildCameraStopsSignature ignores stay and leg mode edits while invalidating on stop or bucket coords and order', () => {
+    const base = createSampleTrip();
+    const baseSig = buildCameraStopsSignature([base], []);
+
+    const stayMoved = createSampleTrip();
+    stayMoved.stops[0].stay = {
+      ...stayMoved.stops[0].stay!,
+      lat: 39.99,
+    };
+    expect(buildCameraStopsSignature([stayMoved], [])).toBe(baseSig);
+
+    const legChanged = createSampleTrip();
+    legChanged.legs[0].mode = 'flight';
+    expect(buildCameraStopsSignature([legChanged], [])).toBe(baseSig);
+
+    const stopMoved = createSampleTrip();
+    stopMoved.stops[0].lat = 40.0;
+    expect(buildCameraStopsSignature([stopMoved], [])).not.toBe(baseSig);
+
+    const reordered = createSampleTrip();
+    reordered.stops = [reordered.stops[1], reordered.stops[0]];
+    expect(buildCameraStopsSignature([reordered], [])).not.toBe(baseSig);
   });
 });

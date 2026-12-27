@@ -67,6 +67,7 @@ import {
   type MapFitPadding,
   type RouteFeatureCollection,
   type RouteLineFeature,
+  buildCameraStopsSignature,
   buildLocationsSignature,
   clampMapPadding,
   formatCoord,
@@ -217,6 +218,7 @@ export class MapComponent implements OnInit, OnDestroy {
   private lastFocusedTripId: string | null = null;
   private lastFitPadding: MapFitPadding | null = null;
   private lastLocationsSignature = '';
+  private lastCameraStopsSignature = '';
   private isCoordinateFocused = false;
   private lastFocusedCoord: {
     lat: number;
@@ -294,23 +296,39 @@ export class MapComponent implements OnInit, OnDestroy {
       const locationsChanged =
         !this.hasInitializedFocus ||
         locationsSignature !== this.lastLocationsSignature;
+      const cameraStopsSignature = dataChanged
+        ? buildCameraStopsSignature(currentTrips, currentBucketLists)
+        : this.lastCameraStopsSignature;
+      const cameraStopsChanged =
+        !this.hasInitializedFocus ||
+        cameraStopsSignature !== this.lastCameraStopsSignature;
       const firstRun = !this.hasInitializedFocus;
 
       this.lastFocusedTripId = focusId;
       this.lastFitPadding = padding;
       this.lastLocationsSignature = locationsSignature;
+      this.lastCameraStopsSignature = cameraStopsSignature;
       this.hasInitializedFocus = true;
 
-      if (focusIdChanged || (locationsChanged && !firstRun)) {
+      if (focusIdChanged || (cameraStopsChanged && !firstRun)) {
         this.isCoordinateFocused = false;
         this.lastFocusedCoord = null;
       }
 
+      const shouldSyncLayers =
+        locationsChanged ||
+        dataChanged ||
+        showPinsChanged ||
+        inDetailChanged ||
+        focusIdChanged;
+
       if (this.activeItineraryDayId() || this.isCoordinateFocused) {
-        this.syncRouteLayers();
-        this.syncActivityConnectorLayers();
-        this.applyMarkerFocusStyles(focusId);
-        this.applyActivityMarkerStyles();
+        if (shouldSyncLayers) {
+          this.syncRouteLayers();
+          this.syncActivityConnectorLayers();
+          this.applyMarkerFocusStyles(focusId);
+          this.applyActivityMarkerStyles();
+        }
         if (this.isCoordinateFocused && paddingChanged) {
           if (this.lastFocusedCoord) {
             this.map.easeTo({
@@ -332,11 +350,11 @@ export class MapComponent implements OnInit, OnDestroy {
       } else if (
         firstRun ||
         focusIdChanged ||
-        locationsChanged ||
+        cameraStopsChanged ||
         paddingChanged
       ) {
         this.updateFocus(focusId, padding);
-      } else {
+      } else if (shouldSyncLayers) {
         this.syncRouteLayers();
         this.syncActivityConnectorLayers();
         this.applyMarkerFocusStyles(focusId);

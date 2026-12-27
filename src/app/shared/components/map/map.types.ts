@@ -212,3 +212,27 @@ export function buildLocationsSignature(
     .join('|');
   return `${tripPart}||${bucketPart}`;
 }
+
+export function buildCameraStopsSignature(
+  trips: Trip[],
+  bucketLists: BucketList[],
+): string {
+  const tripPart = trips
+    .map(trip => {
+      const stopsPart = trip.stops
+        .map((stop, index) => `${stop.id}@${stop.lat},${stop.lng}#${index}`)
+        .join(';');
+      return `${trip.id}:${stopsPart}`;
+    })
+    .join('|');
+  const bucketPart = bucketLists
+    .map(
+      list =>
+        `${list.id}:` +
+        list.items
+          .map(item => `${item.id}@${item.lat},${item.lng}`)
+          .join(';'),
+    )
+    .join('|');
+  return `${tripPart}||${bucketPart}`;
+}

@@ -249,6 +249,34 @@ describe('TripMapSearchBarComponent', () => {
     expect(searchAllSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('dismissOverlay cancels queued search during 300ms debounce and idle Escape does not preventDefault', () => {
+    const idleEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(idleEscape);
+    expect(idleEscape.defaultPrevented).toBe(false);
+
+    typeQuery('Tokyo');
+    vi.advanceTimersByTime(100);
+
+    const dismissed = fixture.componentInstance.dismissOverlay();
+    expect(dismissed).toBe(true);
+
+    vi.advanceTimersByTime(350);
+    fixture.detectChanges();
+    expect(searchAllSpy).not.toHaveBeenCalled();
+
+    // Idle again after debounce cancellation
+    expect(fixture.componentInstance.dismissOverlay()).toBe(false);
+    const postCancelEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(postCancelEscape);
+    expect(postCancelEscape.defaultPrevented).toBe(false);
+  });
+
   it('aligns compact mode to trailing edge and keeps targeting banner unobstructed below expanded popover', () => {
     const cancelSpy = vi.fn();
     fixture.componentInstance.cancelTargeting.subscribe(cancelSpy);
