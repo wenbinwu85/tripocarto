@@ -1,0 +1,818 @@
+<!-- Inline RouteLeg Connector Pill & Editor (between Stop i-1 and Stop i) -->
+@if (prevStop(); as previous) {
+  <div class="relative flex flex-col items-center py-1.5">
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute top-0 bottom-0 left-5 w-px border-l border-dashed border-slate-300 dark:border-slate-600"
+    ></div>
+
+    <button
+      type="button"
+      (click)="toggleLegEditor()"
+      [attr.aria-expanded]="isLegEditorOpen()"
+      class="relative z-10 inline-flex min-h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/10 bg-[#fcfbf8] px-3 text-[11px] font-medium text-slate-700 shadow-xs transition-colors hover:border-[#d95d39]/40 hover:text-[#b84323] sm:min-h-7 dark:border-slate-600/60 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-[#f28564]/50 dark:hover:text-[#f28564]"
+    >
+      <mat-icon
+        class="h-[14px] w-[14px] shrink-0 text-[14px] text-[#d95d39] dark:text-[#f28564]"
+      >
+        {{
+          stopSchedule().incomingLeg?.mode
+            ? getLegIcon(stopSchedule().incomingLeg?.mode)
+            : 'add_road'
+        }}
+      </mat-icon>
+      @if (incomingLegSummary(); as summary) {
+        <span class="truncate">{{ summary }}</span>
+      } @else {
+        <span>{{ i18n.t('leg.addTravelLeg') }}</span>
+        @if (legDistanceKm() > 0) {
+          <span class="font-mono text-[10px] text-slate-400">
+            · {{ i18n.formatDistance(legDistanceKm()) }}
+          </span>
+        }
+      }
+      <mat-icon class="h-[14px] w-[14px] shrink-0 text-[14px] text-slate-400">
+        {{ isLegEditorOpen() ? 'expand_less' : 'expand_more' }}
+      </mat-icon>
+    </button>
+
+    @if (isLegEditorOpen()) {
+      <div
+        class="hud-glass hud-enter relative z-20 mt-2 w-full rounded-2xl p-3 text-slate-900"
+      >
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <span class="truncate font-serif text-xs font-semibold text-slate-900">
+            {{
+              i18n.t('leg.transferTitle', {
+                from: previous.name,
+                to: stopSchedule().stop.name,
+              })
+            }}
+          </span>
+          <button
+            type="button"
+            (click)="cancelLegEditor()"
+            [attr.aria-label]="i18n.t('common.close')"
+            class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-700"
+          >
+            <mat-icon class="h-[16px] w-[16px] text-[16px]">close</mat-icon>
+          </button>
+        </div>
+
+        <!-- 6 Transport Mode Pills -->
+        <div
+          role="group"
+          [attr.aria-label]="i18n.t('leg.modeAria')"
+          class="flex flex-wrap gap-1"
+        >
+          @for (modeOpt of transportModes; track modeOpt.id ?? 'none') {
+            <button
+              type="button"
+              (click)="selectLegMode(modeOpt.id)"
+              [attr.aria-pressed]="legMode() === modeOpt.id"
+              [class]="
+                legMode() === modeOpt.id
+                  ? 'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-[#d95d39]/45 bg-[#d95d39]/12 px-2.5 text-[11px] font-semibold text-[#b84323] sm:min-h-7 dark:border-[#f28564]/50 dark:bg-[#e06a46]/20 dark:text-[#f28564]'
+                  : 'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-white/80 px-2.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 sm:min-h-7'
+              "
+            >
+              <mat-icon class="h-[14px] w-[14px] text-[14px]">
+                {{ modeOpt.icon }}
+              </mat-icon>
+              <span>{{ i18n.t(modeOpt.labelKey) }}</span>
+            </button>
+          }
+        </div>
+
+        <!-- Time & Duration -->
+        <div class="mt-2 grid grid-cols-2 gap-2">
+          <label class="flex flex-col gap-0.5 text-[10.5px] font-medium text-slate-600">
+            <span>{{ i18n.t('leg.departureTime') }}</span>
+            <input
+              type="time"
+              [value]="legDepartureTime()"
+              (input)="onLegDepartureInput($event)"
+              class="min-h-9 rounded-lg border border-slate-900/12 bg-white px-2 font-mono text-xs text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+            />
+          </label>
+          <label class="flex flex-col gap-0.5 text-[10.5px] font-medium text-slate-600">
+            <span>{{ i18n.t('leg.durationMin') }}</span>
+            <input
+              type="number"
+              min="1"
+              step="5"
+              [value]="legDurationMinutes()"
+              (input)="onLegDurationInput($event)"
+              class="min-h-9 rounded-lg border border-slate-900/12 bg-white px-2 font-mono text-xs text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+            />
+          </label>
+        </div>
+
+        <!-- Carrier & Notes -->
+        <input
+          type="text"
+          [value]="legCarrier()"
+          [placeholder]="i18n.t('leg.carrierPlaceholder')"
+          [attr.aria-label]="i18n.t('leg.carrierPlaceholder')"
+          (input)="onLegCarrierInput($event)"
+          class="mt-2 min-h-9 w-full rounded-lg border border-slate-900/12 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+        />
+        <input
+          type="text"
+          [value]="legNotes()"
+          [placeholder]="i18n.t('leg.notesPlaceholder')"
+          [attr.aria-label]="i18n.t('leg.notesPlaceholder')"
+          (input)="onLegNotesInput($event)"
+          class="mt-1.5 min-h-9 w-full rounded-lg border border-slate-900/12 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+        />
+
+        <!-- Link Doc / Expense -->
+        @if (hasLinkableItems()) {
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            @if (trip().documents.length > 0) {
+              <select
+                [value]="legDocumentId()"
+                [attr.aria-label]="i18n.t('journey.linkDoc')"
+                (change)="onLegDocChange($event)"
+                class="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+              >
+                <option value="" [selected]="legDocumentId() === ''">
+                  {{ i18n.t('journey.noLinkedDoc') }}
+                </option>
+                @for (doc of trip().documents; track doc.id) {
+                  <option
+                    [value]="doc.id"
+                    [selected]="legDocumentId() === doc.id"
+                  >
+                    {{ doc.title }}
+                  </option>
+                }
+              </select>
+            }
+            @if (trip().budget.expenses.length > 0) {
+              <select
+                [value]="legExpenseId()"
+                [attr.aria-label]="i18n.t('journey.linkExpense')"
+                (change)="onLegExpenseChange($event)"
+                class="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+              >
+                <option value="" [selected]="legExpenseId() === ''">
+                  {{ i18n.t('journey.noLinkedExpense') }}
+                </option>
+                @for (exp of trip().budget.expenses; track exp.id) {
+                  <option
+                    [value]="exp.id"
+                    [selected]="legExpenseId() === exp.id"
+                  >
+                    {{ formatExpenseOption(exp) }}
+                  </option>
+                }
+              </select>
+            }
+          </div>
+        }
+
+        <div class="mt-2.5 flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            (click)="cancelLegEditor()"
+            class="min-h-10 cursor-pointer rounded-lg border border-slate-900/12 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-[#f3f0ea]/70 sm:min-h-8"
+          >
+            {{ i18n.t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            (click)="saveLeg()"
+            class="min-h-10 cursor-pointer rounded-lg bg-[#d95d39] px-3 text-xs font-semibold text-white hover:bg-[#b84323] sm:min-h-8"
+          >
+            {{ i18n.t('common.save') }}
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+}
+
+<!-- Stop Chapter Card -->
+<article
+  [id]="'stop-chapter-' + stopSchedule().stop.id"
+  [class]="
+    isHighlighted()
+      ? 'hud-glass rounded-2xl p-3 ring-2 ring-[#d95d39] transition-shadow dark:ring-[#f28564]'
+      : 'hud-glass rounded-2xl p-3 transition-shadow'
+  "
+>
+  <!-- Stop Header -->
+  <div class="flex items-start gap-1.5">
+    <button
+      type="button"
+      cdkDragHandle
+      [attr.aria-label]="
+        i18n.t('journey.dragStopAria', {name: stopSchedule().stop.name})
+      "
+      class="touch-drag-handle -ml-1 flex h-10 w-8 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing sm:h-7 sm:w-5"
+    >
+      <mat-icon class="h-[16px] w-[16px] text-[16px]">drag_indicator</mat-icon>
+    </button>
+
+    <span
+      [style.backgroundColor]="tripColor()"
+      [class]="
+        isHighlighted()
+          ? 'mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#fcfbf8] font-mono text-[11px] font-bold text-white shadow-xs ring-2 ring-[#d95d39]/40 dark:border-slate-900 dark:ring-[#f28564]/50'
+          : 'mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#fcfbf8] font-mono text-[11px] font-bold text-white shadow-xs dark:border-slate-900'
+      "
+    >
+      {{ stopSchedule().stopIndex + 1 }}
+    </span>
+
+    <div class="min-w-0 flex-1">
+      <div class="flex items-start justify-between gap-1">
+        <button
+          type="button"
+          (click)="focusStop.emit(stopSchedule().stop)"
+          [attr.title]="
+            i18n.t('details.focusStopTitle', {name: stopSchedule().stop.name})
+          "
+          class="min-w-0 flex-1 cursor-pointer text-left"
+        >
+          <h3
+            class="truncate font-serif text-sm font-semibold text-slate-900 transition-colors hover:text-[#d95d39] dark:hover:text-[#f28564]"
+          >
+            {{ stopSchedule().stop.name }}
+          </h3>
+          <p class="truncate text-[11px] text-slate-500">
+            {{ stopSubtitle() }}
+          </p>
+        </button>
+
+        <div class="flex shrink-0 items-center">
+          <button
+            type="button"
+            (click)="toggleExpand.emit()"
+            [attr.aria-expanded]="isExpanded()"
+            [attr.aria-label]="
+              isExpanded()
+                ? i18n.t('journey.collapseStopAria', {
+                    name: stopSchedule().stop.name,
+                  })
+                : i18n.t('journey.expandStopAria', {
+                    name: stopSchedule().stop.name,
+                  })
+            "
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-800 sm:h-7 sm:w-7"
+          >
+            <mat-icon class="h-[18px] w-[18px] text-[18px]">
+              {{ isExpanded() ? 'expand_less' : 'expand_more' }}
+            </mat-icon>
+          </button>
+
+          <button
+            type="button"
+            (click)="editStopDetails.emit(stopSchedule().stop.id)"
+            [attr.aria-label]="i18n.t('journey.editStopDetails')"
+            [attr.title]="i18n.t('journey.editStopDetails')"
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-700 sm:h-7 sm:w-7"
+          >
+            <mat-icon class="h-[16px] w-[16px] text-[16px]">edit</mat-icon>
+          </button>
+
+          <button
+            type="button"
+            (click)="onRemoveStop()"
+            [attr.aria-label]="
+              i18n.t('dashboard.removeAria', {name: stopSchedule().stop.name})
+            "
+            [attr.title]="i18n.t('common.delete')"
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 sm:h-7 sm:w-7 dark:hover:bg-red-500/15 dark:hover:text-red-400"
+          >
+            <mat-icon class="h-[16px] w-[16px] text-[16px]">delete</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <!-- Derived stay span pill + inline - [Nd] + stepper -->
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span
+          [class]="
+            stopSchedule().isPassThrough
+              ? 'inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 bg-[#f3f0ea]/60 px-2 py-0.5 font-mono text-[10.5px] font-medium text-slate-600 dark:border-slate-600 dark:text-slate-300'
+              : 'inline-flex items-center gap-1 rounded-full bg-[#f3f0ea]/80 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 dark:text-slate-200'
+          "
+        >
+          {{ staySpanLabel() }}
+        </span>
+
+        <div
+          class="inline-flex items-center rounded-xl border border-slate-900/10 bg-[#f3f0ea]/50"
+        >
+          <button
+            type="button"
+            (click)="stepDayCount(-1)"
+            [disabled]="stopSchedule().stop.days.length <= minStopDays"
+            [attr.aria-label]="
+              i18n.t('tripModal.decreaseStopDaysAria', {
+                name: stopSchedule().stop.name,
+              })
+            "
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-l-xl text-slate-700 transition-colors hover:bg-slate-900/8 disabled:cursor-not-allowed disabled:opacity-35 sm:h-7 sm:w-7"
+          >
+            <mat-icon class="h-[15px] w-[15px] text-[15px]">remove</mat-icon>
+          </button>
+          <span
+            class="min-w-8 text-center font-mono text-[11px] font-semibold tabular-nums text-slate-800"
+          >
+            {{
+              i18n.t('journey.daysCount', {
+                count: stopSchedule().stop.days.length,
+              })
+            }}
+          </span>
+          <button
+            type="button"
+            (click)="stepDayCount(1)"
+            [disabled]="stopSchedule().stop.days.length >= maxStopDays"
+            [attr.aria-label]="
+              i18n.t('tripModal.increaseStopDaysAria', {
+                name: stopSchedule().stop.name,
+              })
+            "
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-r-xl text-slate-700 transition-colors hover:bg-slate-900/8 disabled:cursor-not-allowed disabled:opacity-35 sm:h-7 sm:w-7"
+          >
+            <mat-icon class="h-[15px] w-[15px] text-[15px]">add</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expanded Stop Body -->
+  @if (isExpanded()) {
+    <div class="mt-3 flex flex-col gap-2.5 border-t border-slate-900/8 pt-3">
+      <!-- Hotel / Base Camp Row -->
+      <div #hotelContainer>
+        @if (stopSchedule().stop.stay; as stay) {
+          @if (!isEditingHotel()) {
+            <div
+              class="flex items-center justify-between gap-1.5 rounded-xl border border-indigo-600/20 bg-indigo-50/75 px-2.5 py-1.5 text-indigo-900 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+            >
+              <button
+                type="button"
+                (click)="onFocusHotel()"
+                [attr.title]="
+                  i18n.t('stay.focusHotelTitle', {name: stay.name})
+                "
+                class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-semibold hover:underline"
+              >
+                <mat-icon
+                  class="h-[15px] w-[15px] shrink-0 text-[15px] text-indigo-600 dark:text-indigo-300"
+                >
+                  hotel
+                </mat-icon>
+                <span class="truncate">{{ stay.name }}</span>
+              </button>
+              <div class="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  (click)="openHotelEditor()"
+                  [attr.aria-label]="i18n.t('stay.editHotel')"
+                  [attr.title]="i18n.t('stay.editHotel')"
+                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-indigo-700/80 hover:bg-indigo-600/12 sm:h-7 sm:w-7 dark:text-indigo-200 dark:hover:bg-indigo-400/20"
+                >
+                  <mat-icon class="h-[14px] w-[14px] text-[14px]">edit</mat-icon>
+                </button>
+                <button
+                  type="button"
+                  (click)="clearHotel()"
+                  [attr.aria-label]="i18n.t('stay.clearHotel')"
+                  [attr.title]="i18n.t('stay.clearHotel')"
+                  class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-indigo-700/80 hover:bg-red-500/12 hover:text-red-600 sm:h-7 sm:w-7 dark:text-indigo-200 dark:hover:text-red-400"
+                >
+                  <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>
+                </button>
+              </div>
+            </div>
+          }
+        } @else if (!isEditingHotel()) {
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              (click)="openHotelEditor()"
+              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-indigo-600/30 bg-indigo-50/50 px-2.5 text-xs font-medium text-indigo-800 transition-colors hover:bg-indigo-50/90 sm:min-h-8 dark:border-indigo-400/35 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+            >
+              <mat-icon class="h-[15px] w-[15px] text-[15px]">hotel</mat-icon>
+              <span>{{ i18n.t('stay.setHotel') }}</span>
+            </button>
+            <button
+              type="button"
+              (click)="onPinHotelOnMap()"
+              class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-slate-900/10 bg-white/70 px-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-indigo-500/35 hover:text-indigo-700 sm:min-h-8 dark:hover:border-indigo-400/40 dark:hover:text-indigo-300"
+            >
+              <mat-icon class="h-[14px] w-[14px] text-[14px]">
+                add_location_alt
+              </mat-icon>
+              <span>{{ i18n.t('journey.pinOnMap') }}</span>
+            </button>
+          </div>
+        }
+
+        @if (isEditingHotel()) {
+          <div
+            class="rounded-xl border border-indigo-500/30 bg-indigo-50/60 p-2 dark:border-indigo-400/35 dark:bg-indigo-500/12"
+          >
+            <div class="relative flex items-center gap-1.5">
+              <input
+                #hotelInput
+                type="text"
+                autocomplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                [attr.aria-expanded]="isHotelDropdownOpen()"
+                [attr.aria-controls]="hotelDropdownId"
+                [attr.aria-label]="i18n.t('stay.hotelPlaceholder')"
+                [placeholder]="i18n.t('stay.hotelPlaceholder')"
+                [value]="hotelQuery()"
+                (input)="onHotelQueryInput($event)"
+                (keydown)="onHotelKeydown($event)"
+                class="min-h-9 min-w-0 flex-1 rounded-lg border border-indigo-500/25 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none sm:min-h-8"
+              />
+              @if (isSearchingHotel()) {
+                <mat-icon
+                  class="h-[15px] w-[15px] shrink-0 animate-spin text-[15px] text-indigo-600 dark:text-indigo-300"
+                >
+                  refresh
+                </mat-icon>
+              }
+              <button
+                type="button"
+                (click)="onPinHotelOnMap()"
+                [attr.aria-label]="i18n.t('stay.pinHotelOnMap')"
+                [attr.title]="i18n.t('stay.pinHotelOnMap')"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-indigo-500/25 bg-white text-indigo-700 hover:bg-indigo-50 sm:h-8 sm:w-8 dark:border-indigo-400/35 dark:text-indigo-300"
+              >
+                <mat-icon class="h-[15px] w-[15px] text-[15px]">
+                  add_location_alt
+                </mat-icon>
+              </button>
+              <button
+                type="button"
+                (click)="closeHotelEditor()"
+                [attr.aria-label]="i18n.t('common.cancel')"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-900/8 sm:h-8 sm:w-8"
+              >
+                <mat-icon class="h-[15px] w-[15px] text-[15px]">close</mat-icon>
+              </button>
+
+              @if (isHotelDropdownOpen() && hotelResults().length > 0) {
+                <div
+                  [id]="hotelDropdownId"
+                  role="listbox"
+                  class="hud-glass-elevated hud-scrollbar absolute top-full right-0 left-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl p-1"
+                >
+                  @for (
+                    result of hotelResults();
+                    track result.displayName + ':' + result.lat + ':' + result.lng
+                  ) {
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      (mousedown)="$event.preventDefault()"
+                      (click)="selectHotelResult(result)"
+                      class="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-[#f3f0ea]/70"
+                    >
+                      <mat-icon
+                        class="h-[15px] w-[15px] shrink-0 text-[15px] text-indigo-600 dark:text-indigo-300"
+                      >
+                        hotel
+                      </mat-icon>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-xs font-semibold text-slate-900">
+                          {{ result.name }}
+                        </span>
+                        @if (formatSubtitle(result); as sub) {
+                          <span class="block truncate text-[10.5px] text-slate-500">
+                            {{ sub }}
+                          </span>
+                        }
+                      </span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Collapsible Ideas Tray (always keeps cdkDropList mounted for seamless drag-and-drop) -->
+      <div
+        class="rounded-xl border border-dashed border-amber-600/30 bg-amber-50/45 p-2 dark:border-amber-400/30 dark:bg-amber-500/10"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            (click)="toggleIdeas()"
+            [attr.aria-expanded]="isIdeasOpen()"
+            [attr.aria-label]="
+              i18n.t('ideas.toggleIdeasAria', {
+                name: stopSchedule().stop.name,
+              })
+            "
+            class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-[11.5px] font-semibold text-amber-900 dark:text-amber-200"
+          >
+            <mat-icon
+              class="h-[15px] w-[15px] shrink-0 text-[15px] text-amber-600 dark:text-amber-400"
+            >
+              lightbulb
+            </mat-icon>
+            <span class="truncate">
+              {{ i18n.t('ideas.heading') }} ({{
+                stopSchedule().stop.ideas.length
+              }})
+            </span>
+            <mat-icon class="h-[15px] w-[15px] shrink-0 text-[15px]">
+              {{ isIdeasOpen() ? 'expand_less' : 'expand_more' }}
+            </mat-icon>
+          </button>
+
+          <button
+            type="button"
+            (click)="openIdeaQuickAdd()"
+            class="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-amber-600/30 bg-white/80 px-2 text-[10.5px] font-semibold text-amber-900 hover:bg-white sm:min-h-6 dark:border-amber-400/35 dark:bg-amber-950/50 dark:text-amber-200"
+          >
+            <mat-icon class="h-[12px] w-[12px] text-[12px]">add</mat-icon>
+            <span>{{ i18n.t('ideas.addIdea') }}</span>
+          </button>
+        </div>
+
+        <div
+          cdkDropList
+          [cdkDropListData]="ideasContainer()"
+          [cdkDropListEnterPredicate]="onlyActivityDrag"
+          (cdkDropListDropped)="onDropIdea($event)"
+          [class]="
+            isIdeasOpen()
+              ? 'mt-2 flex min-h-6 flex-col gap-1.5'
+              : 'min-h-1'
+          "
+        >
+          @if (isIdeasOpen()) {
+            @for (idea of stopSchedule().stop.ideas; track idea.id; let idx = $index) {
+              <div
+                cdkDrag
+                [cdkDragData]="{dragKind: 'activity'}"
+                [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+                [id]="'journey-activity-' + idea.id"
+                [class]="
+                  highlightedActivityId() === idea.id
+                    ? 'flex items-start gap-1.5 rounded-lg border border-amber-600/15 bg-white/85 px-2 py-1.5 ring-2 ring-[#d95d39] dark:border-amber-400/20 dark:bg-slate-900/70 dark:ring-[#f28564]'
+                    : 'flex items-start gap-1.5 rounded-lg border border-amber-600/15 bg-white/85 px-2 py-1.5 dark:border-amber-400/20 dark:bg-slate-900/70'
+                "
+              >
+                <button
+                  type="button"
+                  cdkDragHandle
+                  [attr.aria-label]="
+                    i18n.t('itinerary.dragActivityAria', {title: idea.title})
+                  "
+                  class="touch-drag-handle -ml-1 flex h-9 w-7 shrink-0 cursor-grab items-center justify-center rounded text-slate-300 hover:text-slate-500 active:cursor-grabbing sm:h-6 sm:w-4"
+                >
+                  <mat-icon class="h-[14px] w-[14px] text-[14px]">
+                    drag_indicator
+                  </mat-icon>
+                </button>
+
+                <span
+                  class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded"
+                  [class]="getCategoryMeta(idea.category).badgeClass"
+                >
+                  <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                    {{ getCategoryMeta(idea.category).icon }}
+                  </mat-icon>
+                </span>
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    @if (idea.time) {
+                      <span
+                        class="rounded bg-[#f3f0ea]/70 px-1 py-0.5 font-mono text-[9.5px] font-medium tabular-nums text-slate-500 opacity-75"
+                      >
+                        {{ idea.time }}
+                      </span>
+                    }
+                    @if (formatDuration(idea.durationMinutes); as dur) {
+                      <span
+                        class="font-mono text-[9.5px] text-slate-500 opacity-70"
+                      >
+                        {{ dur }}
+                      </span>
+                    }
+                    <span class="text-xs font-medium text-slate-900">
+                      {{ idea.title }}
+                    </span>
+                  </div>
+
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                    @if (idea.place; as place) {
+                      <button
+                        type="button"
+                        (click)="onFocusIdeaVenue(idea)"
+                        class="inline-flex min-h-6 cursor-pointer items-center gap-0.5 rounded-full border border-teal-600/25 bg-teal-500/10 px-1.5 text-[10px] font-medium text-teal-800 dark:border-teal-400/35 dark:bg-teal-500/15 dark:text-teal-300"
+                      >
+                        <mat-icon class="h-[11px] w-[11px] text-[11px]">
+                          place
+                        </mat-icon>
+                        <span class="max-w-[120px] truncate">
+                          {{ place.name }}
+                        </span>
+                      </button>
+                    }
+
+                    @if (allDays().length > 0) {
+                      <select
+                        [attr.aria-label]="
+                          i18n.t('ideas.quickMoveAria', {title: idea.title})
+                        "
+                        (change)="scheduleIdeaToDay(idx, $event)"
+                        class="min-h-8 max-w-[150px] cursor-pointer rounded-full border border-amber-600/25 bg-amber-50 px-2 text-[10.5px] font-medium text-amber-900 focus:border-[#d95d39] focus:outline-none sm:min-h-6 dark:border-amber-400/35 dark:bg-amber-950/60 dark:text-amber-200"
+                      >
+                        <option value="" selected>
+                          {{ i18n.t('ideas.scheduleTo') }}
+                        </option>
+                        @for (day of allDays(); track day.dayId) {
+                          <option [value]="day.dayId">
+                            {{ formatDayMoveOption(day) }}
+                          </option>
+                        }
+                      </select>
+                    }
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  (click)="removeIdea(idea.id)"
+                  [attr.aria-label]="
+                    i18n.t('dashboard.removeAria', {name: idea.title})
+                  "
+                  class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600 sm:h-6 sm:w-6 dark:hover:bg-red-500/15 dark:hover:text-red-400"
+                >
+                  <mat-icon class="h-[14px] w-[14px] text-[14px]">
+                    delete
+                  </mat-icon>
+                </button>
+              </div>
+            } @empty {
+              @if (!isAddingIdea()) {
+                <p class="px-1 py-1 text-center text-[10.5px] italic text-amber-900/65 dark:text-amber-200/65">
+                  {{ i18n.t('ideas.empty') }}
+                </p>
+              }
+            }
+          }
+        </div>
+
+        @if (isAddingIdea()) {
+          <div #ideaContainer class="mt-2">
+            <div class="relative flex items-center gap-1.5">
+              <input
+                #ideaInput
+                type="text"
+                autocomplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                [attr.aria-expanded]="isIdeaDropdownOpen()"
+                [attr.aria-controls]="ideaDropdownId"
+                [attr.aria-label]="i18n.t('ideas.addPlaceholder')"
+                [placeholder]="i18n.t('ideas.addPlaceholder')"
+                [value]="ideaTitle()"
+                (input)="onIdeaInput($event)"
+                (keydown)="onIdeaKeydown($event)"
+                class="min-h-9 min-w-0 flex-1 rounded-lg border border-amber-600/30 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+              />
+              @if (isSearchingIdea()) {
+                <mat-icon
+                  class="h-[14px] w-[14px] shrink-0 animate-spin text-[14px] text-amber-600 dark:text-amber-400"
+                >
+                  refresh
+                </mat-icon>
+              }
+              <button
+                type="button"
+                (click)="saveIdea()"
+                [disabled]="!ideaTitle().trim()"
+                class="min-h-9 shrink-0 cursor-pointer rounded-lg bg-[#d95d39] px-2.5 text-[11px] font-semibold text-white disabled:opacity-40 sm:min-h-8"
+              >
+                {{ i18n.t('common.add') }}
+              </button>
+              <button
+                type="button"
+                (click)="closeIdeaQuickAdd()"
+                [attr.aria-label]="i18n.t('common.cancel')"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-900/8 sm:h-8 sm:w-8"
+              >
+                <mat-icon class="h-[15px] w-[15px] text-[15px]">close</mat-icon>
+              </button>
+
+              @if (isIdeaDropdownOpen() && ideaResults().length > 0) {
+                <div
+                  [id]="ideaDropdownId"
+                  role="listbox"
+                  class="hud-glass-elevated hud-scrollbar absolute top-full right-0 left-0 z-40 mt-1 max-h-48 overflow-y-auto rounded-xl p-1"
+                >
+                  @for (
+                    result of ideaResults();
+                    track result.displayName + ':' + result.lat + ':' + result.lng
+                  ) {
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      (mousedown)="$event.preventDefault()"
+                      (click)="selectIdeaVenue(result)"
+                      class="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-[#f3f0ea]/70"
+                    >
+                      <mat-icon
+                        class="h-[14px] w-[14px] shrink-0 text-[14px] text-teal-600 dark:text-teal-400"
+                      >
+                        place
+                      </mat-icon>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-xs font-semibold text-slate-900">
+                          {{ result.name }}
+                        </span>
+                        @if (formatSubtitle(result); as sub) {
+                          <span class="block truncate text-[10.5px] text-slate-500">
+                            {{ sub }}
+                          </span>
+                        }
+                      </span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+            @if (ideaPlace(); as pinnedIdeaPlace) {
+              <div class="mt-1.5 flex items-center gap-1">
+                <span
+                  class="inline-flex max-w-full items-center gap-1 rounded-full border border-teal-600/30 bg-teal-500/12 px-2 py-0.5 text-[10.5px] font-medium text-teal-800 dark:border-teal-400/35 dark:bg-teal-500/18 dark:text-teal-300"
+                >
+                  <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                    place
+                  </mat-icon>
+                  <span class="truncate">{{ pinnedIdeaPlace.name }}</span>
+                  <button
+                    type="button"
+                    (click)="clearIdeaVenue()"
+                    [attr.aria-label]="i18n.t('itinerary.clearVenuePin')"
+                    class="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                  >
+                    <mat-icon class="h-[11px] w-[11px] text-[11px]">
+                      close
+                    </mat-icon>
+                  </button>
+                </span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Nested Day Cards -->
+      @if (stopSchedule().days.length > 0) {
+        <div class="flex flex-col gap-2">
+          @for (daySchedule of stopSchedule().days; track daySchedule.dayId) {
+            <app-journey-day-card
+              [trip]="trip()"
+              [daySchedule]="daySchedule"
+              [isActiveDay]="activeDayId() === daySchedule.dayId"
+              [showStopBadge]="false"
+              [highlightedActivityId]="highlightedActivityId()"
+              [capturedPin]="capturedPin()"
+              [openQuickAddRequest]="openQuickAddRequest()"
+              [stopAnchorCoord]="stopAnchor()"
+              (activeDayChange)="activeDayIdChange.emit($event)"
+              (editLeg)="editLeg.emit($event)"
+              (focusCoordinate)="focusCoordinate.emit($event)"
+              (requestMapPin)="requestMapPin.emit($event)"
+              (openDocument)="openDocument.emit($event)"
+              (openExpense)="openExpense.emit($event)"
+              (activityDropped)="activityDropped.emit($event)"
+            />
+          }
+        </div>
+      }
+
+      <!-- Add Day Footer Button -->
+      <button
+        type="button"
+        (click)="onAddDay()"
+        class="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-dashed border-slate-900/15 bg-white/50 text-xs font-semibold text-slate-700 transition-colors hover:border-[#d95d39]/40 hover:bg-white hover:text-[#b84323] sm:min-h-8 dark:hover:border-[#f28564]/50 dark:hover:text-[#f28564]"
+      >
+        <mat-icon class="h-[15px] w-[15px] text-[15px]">add</mat-icon>
+        <span>{{ i18n.t('journey.addDay') }}</span>
+      </button>
+    </div>
+  }
+</article>

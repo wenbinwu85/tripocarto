@@ -1,0 +1,673 @@
+<section
+  [id]="'journey-day-' + daySchedule().dayId"
+  [class]="
+    isActiveDay()
+      ? 'rounded-2xl border border-slate-900/10 bg-white/80 p-3 shadow-xs ring-2 ring-[#d95d39]/45 transition-shadow dark:bg-slate-900/55 dark:ring-[#f28564]/50'
+      : 'rounded-2xl border border-slate-900/10 bg-white/80 p-3 shadow-xs transition-shadow dark:bg-slate-900/55'
+  "
+>
+  <!-- Day Header -->
+  <div class="flex flex-wrap items-start justify-between gap-2">
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10.5px] font-bold tracking-wide text-[#fcfbf8] dark:bg-slate-100 dark:text-slate-900"
+        >
+          {{ i18n.t('journey.dayNumber', {day: daySchedule().dayNumber}) }}
+        </span>
+
+        @if (dayDateLabel(); as dateLabel) {
+          <span class="font-mono text-[11px] font-medium text-slate-600">
+            {{ dateLabel }}
+          </span>
+        }
+
+        @if (showStopBadge() && daySchedule().stop; as stop) {
+          <button
+            type="button"
+            (click)="jumpToStop.emit(stop.id)"
+            [attr.title]="i18n.t('journey.jumpToStopTitle', {name: stop.name})"
+            class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 px-2 py-0.5 text-[11px] font-semibold text-slate-800 transition-colors hover:border-[#d95d39]/40 hover:text-[#b84323] dark:text-slate-200 dark:hover:border-[#f28564]/50 dark:hover:text-[#f28564]"
+          >
+            <span
+              class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-bold text-white"
+              [style.backgroundColor]="tripColor()"
+            >
+              {{ daySchedule().stopIndex + 1 }}
+            </span>
+            <span class="max-w-[120px] truncate">{{ stop.name }}</span>
+          </button>
+        }
+
+        @if (plannedDurationLabel(); as pacing) {
+          <span
+            class="inline-flex items-center gap-0.5 rounded-full bg-[#f3f0ea]/70 px-2 py-0.5 font-mono text-[10.5px] font-medium text-slate-600"
+            [attr.title]="i18n.t('journey.plannedTime')"
+          >
+            <mat-icon class="h-[12px] w-[12px] text-[12px]">schedule</mat-icon>
+            {{ pacing }}
+          </span>
+        }
+      </div>
+
+      <!-- Inline editable day subtitle -->
+      @if (isEditingSubtitle()) {
+        <input
+          #subtitleInput
+          type="text"
+          [value]="subtitleDraft()"
+          [placeholder]="i18n.t('journey.daySubtitlePlaceholder')"
+          [attr.aria-label]="i18n.t('journey.daySubtitlePlaceholder')"
+          (input)="onSubtitleInput($event)"
+          (blur)="saveSubtitle()"
+          (keydown.enter)="saveSubtitle()"
+          (keydown.escape)="cancelSubtitle()"
+          class="mt-1.5 min-h-9 w-full rounded-lg border border-slate-900/15 bg-white px-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20 dark:bg-slate-800 dark:text-slate-100"
+        />
+      } @else {
+        <button
+          type="button"
+          (click)="startEditSubtitle()"
+          class="mt-1 block max-w-full cursor-pointer truncate rounded px-1 py-0.5 text-left text-xs transition-colors hover:bg-slate-900/5"
+          [class]="
+            daySchedule().day.title
+              ? 'font-medium text-slate-700'
+              : 'italic text-slate-400 hover:text-slate-600'
+          "
+        >
+          {{
+            daySchedule().day.title || i18n.t('journey.daySubtitlePlaceholder')
+          }}
+        </button>
+      }
+    </div>
+
+    <!-- Header actions -->
+    <div class="flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        (click)="toggleOnMap()"
+        [attr.aria-pressed]="isActiveDay()"
+        [attr.title]="i18n.t('itinerary.highlightDayStopsTitle')"
+        [class]="
+          isActiveDay()
+            ? 'inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-[#d95d39]/45 bg-[#d95d39]/12 px-2.5 text-[11px] font-semibold text-[#b84323] transition-colors sm:min-h-7 dark:border-[#f28564]/50 dark:bg-[#e06a46]/20 dark:text-[#f28564]'
+            : 'inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 px-2.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#d95d39]/35 hover:text-[#b84323] sm:min-h-7 dark:hover:border-[#f28564]/45 dark:hover:text-[#f28564]'
+        "
+      >
+        <mat-icon class="h-[13px] w-[13px] text-[13px]">
+          {{ isActiveDay() ? 'map' : 'location_on' }}
+        </mat-icon>
+        <span>
+          {{
+            isActiveDay()
+              ? i18n.t('journey.onMap')
+              : i18n.t('journey.showOnMap')
+          }}
+        </span>
+      </button>
+
+      @if (showSortButton()) {
+        <button
+          type="button"
+          (click)="onSortByTime()"
+          [attr.aria-label]="i18n.t('journey.sortByTime')"
+          [attr.title]="i18n.t('journey.sortByTime')"
+          class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 text-slate-600 transition-colors hover:text-[#d95d39] sm:h-7 sm:w-7 dark:hover:text-[#f28564]"
+        >
+          <mat-icon class="h-[15px] w-[15px] text-[15px]">schedule</mat-icon>
+        </button>
+      }
+
+      <button
+        type="button"
+        (click)="openAddForm()"
+        class="inline-flex min-h-10 cursor-pointer items-center gap-0.5 rounded-full bg-slate-900 px-2.5 text-[11px] font-semibold text-[#fcfbf8] transition-colors hover:bg-[#d95d39] sm:min-h-7"
+      >
+        <span>{{ i18n.t('itinerary.addActivity') }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="onRemoveDayClick()"
+        [attr.aria-label]="i18n.t('itinerary.removeDayAria')"
+        [attr.title]="i18n.t('itinerary.removeDayTitle')"
+        class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 sm:h-7 sm:w-7 dark:hover:bg-red-500/15 dark:hover:text-red-400"
+      >
+        <mat-icon class="h-[16px] w-[16px] text-[16px]">delete_outline</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Inline Delete Confirmation (non-empty unassigned days) -->
+  @if (confirmingDeleteDay()) {
+    <div
+      role="alertdialog"
+      class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-400/30 dark:bg-red-500/15 dark:text-red-300"
+    >
+      <span class="font-medium">{{ i18n.t('journey.confirmDeleteDay') }}</span>
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          (click)="cancelRemoveDay()"
+          class="min-h-9 cursor-pointer rounded-lg border border-slate-900/12 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-[#f3f0ea]/70 sm:min-h-7"
+        >
+          {{ i18n.t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          (click)="confirmRemoveDay()"
+          class="min-h-9 cursor-pointer rounded-lg bg-red-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 sm:min-h-7"
+        >
+          {{ i18n.t('common.delete') }}
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Pinned Transfer Transit Card -->
+  @if (daySchedule().isTransferDay && daySchedule().transferLegs.length > 0) {
+    <div class="mt-2.5 flex flex-col gap-1.5">
+      @for (leg of daySchedule().transferLegs; track leg.id) {
+        <div
+          class="rounded-xl border border-sky-600/20 bg-sky-50/75 px-3 py-2 text-sky-950 dark:border-sky-400/30 dark:bg-sky-500/12 dark:text-sky-100"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 text-xs font-semibold">
+                <mat-icon
+                  class="h-[15px] w-[15px] shrink-0 text-[15px] text-sky-600 dark:text-sky-400"
+                >
+                  {{ getLegIcon(leg.mode) }}
+                </mat-icon>
+                <span class="truncate">{{ formatLegTitle(leg) }}</span>
+              </div>
+              @if (formatLegMeta(leg); as meta) {
+                <p
+                  class="mt-0.5 font-mono text-[10.5px] text-sky-800/85 dark:text-sky-200/85"
+                >
+                  {{ meta }}
+                </p>
+              }
+              @if (leg.notes) {
+                <p class="mt-0.5 text-[11px] text-sky-900/75 dark:text-sky-200/75">
+                  {{ leg.notes }}
+                </p>
+              }
+              <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                @if (leg.documentId && docById().get(leg.documentId); as doc) {
+                  <button
+                    type="button"
+                    (click)="openDocument.emit(doc.id)"
+                    [attr.title]="
+                      i18n.t('journey.openLinkedDoc', {title: doc.title})
+                    "
+                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-sky-600/25 bg-white/80 px-2 text-[10.5px] font-medium text-sky-800 transition-colors hover:border-sky-600/45 dark:border-sky-400/35 dark:bg-sky-950/50 dark:text-sky-200"
+                  >
+                    <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                      description
+                    </mat-icon>
+                    <span class="max-w-[140px] truncate">{{ doc.title }}</span>
+                  </button>
+                }
+                @if (leg.expenseId && expenseById().get(leg.expenseId); as exp) {
+                  <button
+                    type="button"
+                    (click)="openExpense.emit(exp.id)"
+                    [attr.title]="
+                      i18n.t('journey.openLinkedExpense', {
+                        desc: exp.description,
+                      })
+                    "
+                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-emerald-600/25 bg-white/80 px-2 text-[10.5px] font-medium text-emerald-800 transition-colors hover:border-emerald-600/45 dark:border-emerald-400/35 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  >
+                    <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                      receipt_long
+                    </mat-icon>
+                    <span class="max-w-[140px] truncate">
+                      {{ formatExpenseChip(exp) }}
+                    </span>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <button
+              type="button"
+              (click)="
+                editLeg.emit({
+                  fromStopId: leg.fromStopId,
+                  toStopId: leg.toStopId,
+                })
+              "
+              class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-sky-600/25 bg-white/80 px-2 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-white sm:min-h-7 dark:border-sky-400/35 dark:bg-sky-900/40 dark:text-sky-200 dark:hover:bg-sky-800/60"
+            >
+              {{ i18n.t('leg.editLeg') }}
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Draggable Activity List -->
+  <div
+    cdkDropList
+    [cdkDropListData]="dayContainer()"
+    [cdkDropListEnterPredicate]="onlyActivityDrag"
+    (cdkDropListDropped)="onDrop($event)"
+    class="mt-2.5 flex min-h-8 flex-col gap-1.5"
+  >
+    @for (act of daySchedule().day.activities; track act.id) {
+      <!-- Intra-day travel hop pill -->
+      @if (hopByTargetId().get(act.id); as hop) {
+        <div class="flex items-center gap-1.5 pl-9">
+          <span
+            class="inline-flex items-center gap-1 rounded-full border border-slate-900/8 bg-[#f3f0ea]/70 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+          >
+            <mat-icon class="h-[12px] w-[12px] text-[12px]">
+              {{ hop.mode === 'walk' ? 'directions_walk' : 'directions_car' }}
+            </mat-icon>
+            <span>{{ formatHopLabel(hop) }}</span>
+          </span>
+        </div>
+      }
+
+      <div
+        cdkDrag
+        [cdkDragData]="{dragKind: 'activity'}"
+        [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+        [id]="'journey-activity-' + act.id"
+        [class]="
+          highlightedActivityId() === act.id
+            ? 'group rounded-xl border border-slate-900/8 bg-white/90 px-2 py-2 ring-2 ring-[#d95d39] transition-colors hover:border-slate-900/15 dark:ring-[#f28564]'
+            : 'group rounded-xl border border-slate-900/8 bg-white/90 px-2 py-2 transition-colors hover:border-slate-900/15'
+        "
+      >
+        <div class="flex items-start gap-1.5">
+          <button
+            type="button"
+            cdkDragHandle
+            [attr.aria-label]="
+              i18n.t('itinerary.dragActivityAria', {title: act.title})
+            "
+            class="touch-drag-handle -ml-1 flex h-10 w-8 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-300 hover:text-slate-500 active:cursor-grabbing sm:h-7 sm:w-5"
+          >
+            <mat-icon class="h-[16px] w-[16px] text-[16px]">
+              drag_indicator
+            </mat-icon>
+          </button>
+
+          <span
+            class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+            [class]="getCategoryMeta(act.category).badgeClass"
+            [attr.title]="i18n.t(getCategoryMeta(act.category).labelKey)"
+          >
+            <mat-icon class="h-[14px] w-[14px] text-[14px]">
+              {{ getCategoryMeta(act.category).icon }}
+            </mat-icon>
+          </span>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              @if (act.time) {
+                <span
+                  class="rounded bg-[#f3f0ea]/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-slate-700"
+                >
+                  {{ act.time }}
+                </span>
+              }
+              @if (formatDuration(act.durationMinutes); as dur) {
+                <span
+                  class="font-mono text-[10px] font-medium tabular-nums text-slate-500"
+                >
+                  {{ dur }}
+                </span>
+              }
+              <span class="min-w-0 text-xs font-semibold text-slate-900">
+                {{ act.title }}
+              </span>
+            </div>
+
+            @if (act.notes) {
+              <p class="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                {{ act.notes }}
+              </p>
+            }
+
+            @if (act.place || act.documentId || act.expenseId) {
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                @if (act.place; as place) {
+                  <button
+                    type="button"
+                    (click)="onFocusVenue(place)"
+                    [attr.title]="
+                      i18n.t('itinerary.focusVenueTitle', {name: place.name})
+                    "
+                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-teal-600/25 bg-teal-500/10 px-2 text-[10.5px] font-medium text-teal-800 transition-colors hover:bg-teal-500/18 dark:border-teal-400/35 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
+                  >
+                    <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                      place
+                    </mat-icon>
+                    <span class="max-w-[150px] truncate">{{ place.name }}</span>
+                  </button>
+                }
+
+                @if (act.documentId && docById().get(act.documentId); as doc) {
+                  <button
+                    type="button"
+                    (click)="openDocument.emit(doc.id)"
+                    [attr.title]="
+                      i18n.t('journey.openLinkedDoc', {title: doc.title})
+                    "
+                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-sky-600/25 bg-sky-500/10 px-2 text-[10.5px] font-medium text-sky-800 transition-colors hover:bg-sky-500/18 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300"
+                  >
+                    <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                      description
+                    </mat-icon>
+                    <span class="max-w-[120px] truncate">{{ doc.title }}</span>
+                  </button>
+                }
+
+                @if (act.expenseId && expenseById().get(act.expenseId); as exp) {
+                  <button
+                    type="button"
+                    (click)="openExpense.emit(exp.id)"
+                    [attr.title]="
+                      i18n.t('journey.openLinkedExpense', {
+                        desc: exp.description,
+                      })
+                    "
+                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-2 text-[10.5px] font-medium text-emerald-800 transition-colors hover:bg-emerald-500/18 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  >
+                    <mat-icon class="h-[12px] w-[12px] text-[12px]">
+                      receipt_long
+                    </mat-icon>
+                    <span class="max-w-[130px] truncate">
+                      {{ formatExpenseChip(exp) }}
+                    </span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              (click)="openEditForm(act)"
+              [attr.aria-label]="i18n.t('common.edit')"
+              [attr.title]="i18n.t('common.edit')"
+              class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-900/6 hover:text-slate-700 sm:h-7 sm:w-7"
+            >
+              <mat-icon class="h-[15px] w-[15px] text-[15px]">edit</mat-icon>
+            </button>
+            <button
+              type="button"
+              (click)="removeActivity(act.id)"
+              [attr.aria-label]="
+                i18n.t('dashboard.removeAria', {name: act.title})
+              "
+              [attr.title]="i18n.t('common.delete')"
+              class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 sm:h-7 sm:w-7 dark:hover:bg-red-500/15 dark:hover:text-red-400"
+            >
+              <mat-icon class="h-[15px] w-[15px] text-[15px]">delete</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    } @empty {
+      <p
+        class="rounded-xl border border-dashed border-slate-900/12 bg-[#f3f0ea]/50 px-3 py-2.5 text-center text-[11px] italic text-slate-500"
+      >
+        {{ i18n.t('itinerary.noActivities') }}
+      </p>
+    }
+  </div>
+
+  <!-- Unified Quick-Add / Edit Activity Form -->
+  @if (formMode() !== null) {
+    <div
+      #formContainer
+      class="mt-2.5 rounded-xl border border-[#d95d39]/30 bg-[#f6f4ef]/60 p-2.5 dark:border-[#f28564]/35 dark:bg-slate-800/75"
+    >
+      <!-- Single search-or-type input -->
+      <div class="relative">
+        <div
+          class="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-900/12 bg-white px-2.5 focus-within:border-[#d95d39] focus-within:ring-2 focus-within:ring-[#d95d39]/20"
+        >
+          <mat-icon class="h-[16px] w-[16px] shrink-0 text-[16px] text-slate-400">
+            search
+          </mat-icon>
+          <input
+            #activityInput
+            type="text"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            [attr.aria-expanded]="isVenueDropdownOpen()"
+            [attr.aria-controls]="venueDropdownId"
+            [attr.aria-label]="i18n.t('itinerary.activityTitleAria')"
+            [placeholder]="i18n.t('journey.searchOrTypePlaceholder')"
+            [value]="formTitle()"
+            (input)="onFormTitleInput($event)"
+            (focus)="onFormTitleFocus()"
+            (keydown)="onFormInputKeydown($event)"
+            class="min-h-9 min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
+          />
+          @if (isSearchingVenue()) {
+            <mat-icon
+              class="h-[15px] w-[15px] shrink-0 animate-spin text-[15px] text-[#d95d39]"
+            >
+              refresh
+            </mat-icon>
+          }
+        </div>
+
+        @if (isVenueDropdownOpen() && venueResults().length > 0) {
+          <div
+            [id]="venueDropdownId"
+            role="listbox"
+            class="hud-glass-elevated hud-scrollbar absolute top-full right-0 left-0 z-40 mt-1 max-h-52 overflow-y-auto rounded-xl p-1"
+          >
+            @for (
+              result of venueResults();
+              track result.displayName + ':' + result.lat + ':' + result.lng
+            ) {
+              <button
+                type="button"
+                role="option"
+                aria-selected="false"
+                (mousedown)="$event.preventDefault()"
+                (click)="selectVenue(result)"
+                class="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-[#f3f0ea]/70"
+              >
+                <mat-icon class="h-[15px] w-[15px] shrink-0 text-[15px] text-teal-600 dark:text-teal-400">
+                  place
+                </mat-icon>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-xs font-semibold text-slate-900">
+                    {{ result.name }}
+                  </span>
+                  @if (formatSubtitle(result); as sub) {
+                    <span class="block truncate text-[10.5px] text-slate-500">
+                      {{ sub }}
+                    </span>
+                  }
+                </span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Removable teal Venue chip once pinned -->
+      @if (formPlace(); as pinned) {
+        <div class="mt-2 flex items-center gap-1.5">
+          <span
+            class="inline-flex max-w-full items-center gap-1 rounded-full border border-teal-600/30 bg-teal-500/12 px-2.5 py-1 text-[11px] font-semibold text-teal-800 dark:border-teal-400/35 dark:bg-teal-500/18 dark:text-teal-300"
+          >
+            <mat-icon class="h-[13px] w-[13px] shrink-0 text-[13px]">
+              place
+            </mat-icon>
+            <span class="truncate">{{ pinned.name }}</span>
+            <button
+              type="button"
+              (click)="clearVenuePin()"
+              [attr.aria-label]="i18n.t('itinerary.clearVenuePin')"
+              class="ml-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-teal-600/15"
+            >
+              <mat-icon class="h-[13px] w-[13px] text-[13px]">close</mat-icon>
+            </button>
+          </span>
+        </div>
+      }
+
+      <!-- Category icon pills -->
+      <div
+        role="group"
+        [attr.aria-label]="i18n.t('draftPin.categoryAria')"
+        class="mt-2 flex flex-wrap gap-1"
+      >
+        @for (cat of categories; track cat.id) {
+          <button
+            type="button"
+            (click)="selectCategory(cat.id)"
+            [attr.aria-pressed]="formCategory() === cat.id"
+            [class]="
+              formCategory() === cat.id
+                ? 'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-semibold sm:min-h-7 ' +
+                  cat.activeClass
+                : 'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-slate-900/10 bg-white/80 px-2 text-[11px] font-medium text-slate-600 hover:text-slate-900 sm:min-h-7'
+            "
+          >
+            <mat-icon class="h-[13px] w-[13px] text-[13px]">
+              {{ cat.icon }}
+            </mat-icon>
+            <span>{{ i18n.t(cat.labelKey) }}</span>
+          </button>
+        }
+      </div>
+
+      <!-- Time, Duration chips, Pin on map -->
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <input
+          type="time"
+          [value]="formTime()"
+          [attr.aria-label]="i18n.t('itinerary.activityTimeAria')"
+          (input)="onTimeInput($event)"
+          class="min-h-9 rounded-lg border border-slate-900/12 bg-white px-2 font-mono text-[11px] text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-7"
+        />
+
+        <div class="flex flex-wrap items-center gap-1">
+          @for (mins of durationPresets; track mins) {
+            <button
+              type="button"
+              (click)="toggleDurationPreset(mins)"
+              [attr.aria-pressed]="formDuration() === mins"
+              [class]="
+                formDuration() === mins
+                  ? 'min-h-9 cursor-pointer rounded-full border border-[#d95d39]/45 bg-[#d95d39]/12 px-2 font-mono text-[10.5px] font-semibold text-[#b84323] sm:min-h-7 dark:border-[#f28564]/50 dark:bg-[#e06a46]/20 dark:text-[#f28564]'
+                  : 'min-h-9 cursor-pointer rounded-full border border-slate-900/10 bg-white/80 px-2 font-mono text-[10.5px] font-medium text-slate-600 hover:text-slate-900 sm:min-h-7'
+              "
+            >
+              {{ formatDuration(mins) }}
+            </button>
+          }
+        </div>
+
+        <button
+          type="button"
+          (click)="onPinOnMap()"
+          class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border border-teal-600/30 bg-teal-500/10 px-2.5 text-[11px] font-semibold text-teal-800 transition-colors hover:bg-teal-500/18 sm:min-h-7 dark:border-teal-400/35 dark:bg-teal-500/15 dark:text-teal-300"
+        >
+          <mat-icon class="h-[13px] w-[13px] text-[13px]">
+            add_location_alt
+          </mat-icon>
+          <span>{{ i18n.t('journey.pinOnMap') }}</span>
+        </button>
+      </div>
+
+      <!-- Notes -->
+      <input
+        type="text"
+        [value]="formNotes()"
+        [placeholder]="i18n.t('itinerary.activityDescPlaceholder')"
+        [attr.aria-label]="i18n.t('itinerary.activityDescAria')"
+        (input)="onNotesInput($event)"
+        (keydown.enter)="saveForm()"
+        class="mt-2 min-h-9 w-full rounded-lg border border-slate-900/12 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+      />
+
+      <!-- Optional Link Doc / Link Expense selectors (shown only when trip has docs or expenses) -->
+      @if (hasLinkableItems()) {
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+          @if (trip().documents.length > 0) {
+            <select
+              [value]="formDocumentId()"
+              [attr.aria-label]="i18n.t('journey.linkDoc')"
+              (change)="onDocumentSelectChange($event)"
+              class="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+            >
+              <option value="" [selected]="formDocumentId() === ''">
+                {{ i18n.t('journey.linkDoc') }}
+              </option>
+              @for (doc of trip().documents; track doc.id) {
+                <option
+                  [value]="doc.id"
+                  [selected]="formDocumentId() === doc.id"
+                >
+                  {{ doc.title }}
+                </option>
+              }
+            </select>
+          }
+
+          @if (trip().budget.expenses.length > 0) {
+            <select
+              [value]="formExpenseId()"
+              [attr.aria-label]="i18n.t('journey.linkExpense')"
+              (change)="onExpenseSelectChange($event)"
+              class="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] text-slate-800 focus:border-[#d95d39] focus:outline-none sm:min-h-8"
+            >
+              <option value="" [selected]="formExpenseId() === ''">
+                {{ i18n.t('journey.linkExpense') }}
+              </option>
+              @for (exp of trip().budget.expenses; track exp.id) {
+                <option
+                  [value]="exp.id"
+                  [selected]="formExpenseId() === exp.id"
+                >
+                  {{ formatExpenseChip(exp) }}
+                </option>
+              }
+            </select>
+          }
+        </div>
+      }
+
+      <!-- Save / Cancel -->
+      <div class="mt-2.5 flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          (click)="cancelForm()"
+          class="min-h-10 cursor-pointer rounded-lg border border-slate-900/12 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-[#f3f0ea]/70 sm:min-h-8"
+        >
+          {{ i18n.t('common.cancel') }}
+        </button>
+        <button
+          type="button"
+          (click)="saveForm()"
+          [disabled]="!formTitle().trim()"
+          class="min-h-10 cursor-pointer rounded-lg bg-[#d95d39] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#b84323] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-8"
+        >
+          {{
+            formMode() === 'edit'
+              ? i18n.t('common.save')
+              : i18n.t('common.add')
+          }}
+        </button>
+      </div>
+    </div>
+  }
+</section>

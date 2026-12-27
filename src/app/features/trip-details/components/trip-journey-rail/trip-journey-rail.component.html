@@ -1,0 +1,358 @@
+<div class="flex flex-col gap-3">
+  <!-- Top Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    @if (trip().stops.length > 0) {
+      <div
+        role="tablist"
+        class="inline-flex rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 p-0.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="viewMode() === 'by-stop'"
+          (click)="setViewMode('by-stop')"
+          [class]="
+            viewMode() === 'by-stop'
+              ? 'min-h-9 cursor-pointer rounded-full bg-white px-3 text-xs font-semibold text-slate-900 shadow-xs sm:min-h-7'
+              : 'min-h-9 cursor-pointer rounded-full px-3 text-xs font-medium text-slate-600 hover:text-slate-900 sm:min-h-7'
+          "
+        >
+          {{ i18n.t('journey.viewByStop') }}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="viewMode() === 'all-days'"
+          (click)="setViewMode('all-days')"
+          [class]="
+            viewMode() === 'all-days'
+              ? 'min-h-9 cursor-pointer rounded-full bg-white px-3 text-xs font-semibold text-slate-900 shadow-xs sm:min-h-7'
+              : 'min-h-9 cursor-pointer rounded-full px-3 text-xs font-medium text-slate-600 hover:text-slate-900 sm:min-h-7'
+          "
+        >
+          {{ i18n.t('journey.viewAllDays') }}
+        </button>
+      </div>
+    } @else {
+      <span></span>
+    }
+
+    @if (hasGeocodedPins()) {
+      <button
+        type="button"
+        (click)="toggleActivityPins()"
+        [attr.aria-pressed]="showActivityPins()"
+        [attr.aria-label]="i18n.t('itinerary.togglePinsAria')"
+        [class]="
+          showActivityPins()
+            ? 'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-teal-600/35 bg-teal-500/12 px-2.5 text-[11px] font-semibold text-teal-800 transition-colors sm:min-h-7 dark:border-teal-400/40 dark:bg-teal-500/18 dark:text-teal-300'
+            : 'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/10 bg-[#f3f0ea]/70 px-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:text-slate-900 sm:min-h-7'
+        "
+      >
+        <mat-icon class="h-[14px] w-[14px] text-[14px]">location_on</mat-icon>
+        <span>{{ i18n.t('itinerary.showPinsOnMap') }}</span>
+        @if (showActivityPins()) {
+          <span class="rounded-full bg-teal-600/15 px-1.5 py-0.5 font-mono text-[9.5px] dark:bg-teal-400/20">
+            {{
+              activeDayId()
+                ? i18n.t('itinerary.modeDayPath')
+                : i18n.t('itinerary.modeSpokes')
+            }}
+          </span>
+        }
+      </button>
+    }
+  </div>
+
+  <!-- Single Outer cdkDropListGroup spanning all Days & Stop Ideas Trays -->
+  <div cdkDropListGroup class="flex flex-col gap-2.5">
+    @if (trip().stops.length === 0) {
+      <!-- 0-Stop Trip View -->
+      <div
+        class="rounded-2xl border border-dashed border-[#d95d39]/35 bg-[#d95d39]/6 p-4 text-center dark:border-[#f28564]/35 dark:bg-[#e06a46]/10"
+      >
+        <mat-icon
+          class="mx-auto mb-1.5 h-[22px] w-[22px] text-[22px] text-[#d95d39] dark:text-[#f28564]"
+        >
+          explore
+        </mat-icon>
+        <p class="text-xs font-medium text-slate-700 dark:text-slate-200">
+          {{ i18n.t('journey.emptyRoutePrompt') }}
+        </p>
+      </div>
+
+      @for (daySchedule of schedule().allDays; track daySchedule.dayId) {
+        <app-journey-day-card
+          [trip]="trip()"
+          [daySchedule]="daySchedule"
+          [isActiveDay]="activeDayId() === daySchedule.dayId"
+          [showStopBadge]="false"
+          [highlightedActivityId]="highlightedActivityId()"
+          [capturedPin]="capturedPin()"
+          [openQuickAddRequest]="openQuickAddRequest()"
+          (activeDayChange)="activeDayIdChange.emit($event)"
+          (editLeg)="onEditLeg($event)"
+          (focusCoordinate)="focusCoordinate.emit($event)"
+          (requestMapPin)="requestMapPin.emit($event)"
+          (openDocument)="openDocument.emit($event)"
+          (openExpense)="openExpense.emit($event)"
+          (activityDropped)="dropActivity($event)"
+        />
+      }
+
+      <button
+        type="button"
+        (click)="onAddUnassignedDay()"
+        class="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-dashed border-slate-900/15 bg-white/60 text-xs font-semibold text-slate-700 transition-colors hover:border-[#d95d39]/40 hover:bg-white hover:text-[#b84323] sm:min-h-9 dark:hover:border-[#f28564]/50 dark:hover:text-[#f28564]"
+      >
+        <mat-icon class="h-[16px] w-[16px] text-[16px]">add</mat-icon>
+        <span>{{ i18n.t('journey.addDay') }}</span>
+      </button>
+    } @else if (viewMode() === 'by-stop') {
+      <!-- By Stop View (with outer cdkDropList solely for stop reordering) -->
+      <div
+        cdkDropList
+        [cdkDropListEnterPredicate]="onlyStopDrag"
+        (cdkDropListDropped)="dropStop($event)"
+        class="flex flex-col gap-1"
+      >
+        @for (stopSchedule of schedule().stops; track stopSchedule.stop.id) {
+          <div
+            cdkDrag
+            [cdkDragData]="{dragKind: 'stop'}"
+            [cdkDragStartDelay]="{touch: 80, mouse: 0}"
+          >
+            <app-journey-stop-chapter
+              [trip]="trip()"
+              [stopSchedule]="stopSchedule"
+              [allDays]="schedule().allDays"
+              [prevStop]="getPrevStopFor(stopSchedule.stopIndex)"
+              [isExpanded]="isStopExpanded(stopSchedule.stop.id)"
+              [isHighlighted]="isStopHighlighted(stopSchedule.stop.id)"
+              [activeDayId]="activeDayId()"
+              [highlightedActivityId]="highlightedActivityId()"
+              [capturedPin]="capturedPin()"
+              [openQuickAddRequest]="openQuickAddRequest()"
+              [openLegRequest]="openLegRequest()"
+              (toggleExpand)="toggleStopExpand.emit(stopSchedule.stop.id)"
+              (focusStop)="focusStop.emit($event)"
+              (focusCoordinate)="focusCoordinate.emit($event)"
+              (editStopDetails)="editStopDetails.emit($event)"
+              (activeDayIdChange)="activeDayIdChange.emit($event)"
+              (editLeg)="onEditLeg($event)"
+              (requestMapPin)="requestMapPin.emit($event)"
+              (openDocument)="openDocument.emit($event)"
+              (openExpense)="openExpense.emit($event)"
+              (activityDropped)="dropActivity($event)"
+            />
+          </div>
+        }
+      </div>
+    } @else {
+      <!-- All Days Chronological View -->
+      @for (entry of allDaysEntries(); track entry.key) {
+        @if (entry.kind === 'pass-through') {
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-[#f3f0ea]/60 px-3 py-2 dark:border-slate-600 dark:bg-slate-800/60"
+          >
+            <button
+              type="button"
+              (click)="onJumpToStop(entry.stopSchedule.stop.id)"
+              [attr.title]="
+                i18n.t('journey.jumpToStopTitle', {
+                  name: entry.stopSchedule.stop.name,
+                })
+              "
+              class="flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 text-left"
+            >
+              <span
+                class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold text-white"
+                [style.backgroundColor]="tripColor()"
+              >
+                {{ entry.stopSchedule.stopIndex + 1 }}
+              </span>
+              <span class="truncate text-xs font-semibold text-slate-900">
+                {{ entry.stopSchedule.stop.name }}
+              </span>
+              <span
+                class="rounded-full bg-white/80 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-600"
+              >
+                {{ i18n.t('journey.passThrough') }}
+              </span>
+            </button>
+
+            @if (getPrevStopFor(entry.stopSchedule.stopIndex); as prevStop) {
+              <button
+                type="button"
+                (click)="
+                  onEditLeg({
+                    fromStopId: prevStop.id,
+                    toStopId: entry.stopSchedule.stop.id,
+                  })
+                "
+                class="min-h-8 shrink-0 cursor-pointer rounded-lg border border-slate-900/12 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:border-[#d95d39]/40 hover:text-[#b84323] sm:min-h-7"
+              >
+                {{ i18n.t('leg.editLeg') }}
+              </button>
+            }
+          </div>
+        } @else {
+          <app-journey-day-card
+            [trip]="trip()"
+            [daySchedule]="entry.day"
+            [isActiveDay]="activeDayId() === entry.day.dayId"
+            [showStopBadge]="true"
+            [highlightedActivityId]="highlightedActivityId()"
+            [capturedPin]="capturedPin()"
+            [openQuickAddRequest]="openQuickAddRequest()"
+            (activeDayChange)="activeDayIdChange.emit($event)"
+            (jumpToStop)="onJumpToStop($event)"
+            (editLeg)="onEditLeg($event)"
+            (focusCoordinate)="focusCoordinate.emit($event)"
+            (requestMapPin)="requestMapPin.emit($event)"
+            (openDocument)="openDocument.emit($event)"
+            (openExpense)="openExpense.emit($event)"
+            (activityDropped)="dropActivity($event)"
+          />
+        }
+      }
+
+      @if (totalIdeasCount() > 0) {
+        <button
+          type="button"
+          (click)="setViewMode('by-stop')"
+          class="flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-600/25 bg-amber-50/70 px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-50 sm:min-h-9 dark:border-amber-400/30 dark:bg-amber-500/12 dark:text-amber-200 dark:hover:bg-amber-500/20"
+        >
+          <mat-icon class="h-[15px] w-[15px] text-[15px] text-amber-600 dark:text-amber-400">
+            lightbulb
+          </mat-icon>
+          <span>
+            {{ i18n.t('journey.viewSavedIdeas', {count: totalIdeasCount()}) }}
+          </span>
+        </button>
+      }
+    }
+  </div>
+
+  <!-- Inline Bottom Quick-Add Stop Bar -->
+  <div
+    #addStopContainer
+    class="hud-glass rounded-2xl p-2.5"
+  >
+    <div class="flex items-center gap-2">
+      <div class="relative min-w-0 flex-1">
+        <div
+          class="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-900/10 bg-[#f3f0ea]/50 px-2.5 focus-within:border-[#d95d39] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#d95d39]/20"
+        >
+          <mat-icon class="h-[16px] w-[16px] shrink-0 text-[16px] text-[#d95d39] dark:text-[#f28564]">
+            add_location_alt
+          </mat-icon>
+          <input
+            type="text"
+            inputmode="search"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            [attr.aria-expanded]="isAddStopDropdownOpen()"
+            [attr.aria-controls]="addStopDropdownId"
+            [attr.aria-label]="i18n.t('journey.addStopAria')"
+            [placeholder]="i18n.t('journey.addStopPlaceholder')"
+            [value]="addStopQuery()"
+            (input)="onAddStopQueryInput($event)"
+            (focus)="onAddStopFocus()"
+            (keydown)="onAddStopKeydown($event)"
+            class="min-h-9 min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
+          />
+          @if (isSearchingStop()) {
+            <mat-icon
+              class="h-[15px] w-[15px] shrink-0 animate-spin text-[15px] text-[#d95d39]"
+            >
+              refresh
+            </mat-icon>
+          }
+        </div>
+
+        @if (isAddStopDropdownOpen() && addStopResults().length > 0) {
+          <div
+            [id]="addStopDropdownId"
+            role="listbox"
+            class="hud-glass-elevated hud-scrollbar absolute right-0 bottom-full left-0 z-40 mb-1.5 max-h-56 overflow-y-auto rounded-xl p-1"
+          >
+            @for (
+              result of addStopResults();
+              track result.displayName + ':' + result.lat + ':' + result.lng
+            ) {
+              <button
+                type="button"
+                role="option"
+                aria-selected="false"
+                (mousedown)="$event.preventDefault()"
+                (click)="selectAddStopResult(result)"
+                class="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-[#f3f0ea]/70"
+              >
+                <span
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900/6 text-slate-600"
+                >
+                  <mat-icon class="h-[16px] w-[16px] text-[16px]">
+                    {{ result.kind === 'city' ? 'location_city' : 'place' }}
+                  </mat-icon>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-xs font-semibold text-slate-900">
+                    {{ result.name }}
+                  </span>
+                  @if (formatSubtitle(result); as sub) {
+                    <span class="block truncate text-[10.5px] text-slate-500">
+                      {{ sub }}
+                    </span>
+                  }
+                </span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Compact initial days stepper -->
+      <div
+        class="inline-flex shrink-0 items-center rounded-xl border border-slate-900/10 bg-[#f3f0ea]/50"
+      >
+        <button
+          type="button"
+          (click)="stepInitialDays(-1)"
+          [disabled]="addStopInitialDays() <= minStopDays"
+          [attr.aria-label]="
+            i18n.t('tripModal.decreaseStopDaysAria', {
+              name: addStopQuery() || i18n.t('details.addStop'),
+            })
+          "
+          class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-l-xl text-slate-700 hover:bg-slate-900/8 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:w-8"
+        >
+          <mat-icon class="h-[15px] w-[15px] text-[15px]">remove</mat-icon>
+        </button>
+        <span
+          class="min-w-7 text-center font-mono text-[11px] font-semibold tabular-nums text-slate-800"
+        >
+          {{ i18n.t('journey.daysCount', {count: addStopInitialDays()}) }}
+        </span>
+        <button
+          type="button"
+          (click)="stepInitialDays(1)"
+          [disabled]="addStopInitialDays() >= maxStopDays"
+          [attr.aria-label]="
+            i18n.t('tripModal.increaseStopDaysAria', {
+              name: addStopQuery() || i18n.t('details.addStop'),
+            })
+          "
+          class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-r-xl text-slate-700 hover:bg-slate-900/8 disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:w-8"
+        >
+          <mat-icon class="h-[15px] w-[15px] text-[15px]">add</mat-icon>
+        </button>
+      </div>
+    </div>
+
+    <p class="mt-1.5 px-1 text-[10.5px] text-slate-500">
+      {{ i18n.t('journey.orClickMapHint') }}
+    </p>
+  </div>
+</div>
