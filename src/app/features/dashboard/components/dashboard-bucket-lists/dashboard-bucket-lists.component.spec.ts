@@ -317,6 +317,9 @@ describe('DashboardBucketListsComponent', () => {
     expect(pinBtn).toBeTruthy();
     pinBtn!.click();
     expect(requestPinSpy).toHaveBeenCalledWith('bl-2');
+
+    // Quick-Add wrapper provides a dark-mode focus-within background
+    expect(input.parentElement?.classList.contains('dark:focus-within:bg-slate-800')).toBe(true);
   });
 
   it('dismisses Quick-Add dropdown on focusout outside container and on outside document click', () => {
