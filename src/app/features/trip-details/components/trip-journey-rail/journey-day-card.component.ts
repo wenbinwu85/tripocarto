@@ -118,6 +118,8 @@ export class JourneyDayCardComponent {
   readonly openDocument = output<string>();
   readonly openExpense = output<string>();
   readonly activityDropped = output<CdkDragDrop<ActivityContainer>>();
+  readonly capturedPinConsumed = output<number>();
+  readonly quickAddConsumed = output<number>();
 
   readonly i18n = inject(I18nService);
   private readonly tripService = inject(TripService);
@@ -393,6 +395,7 @@ export class JourneyDayCardComponent {
       this.lastQuickAddSeq = req.seq;
       untracked(() => {
         this.openAddForm();
+        this.quickAddConsumed.emit(req.seq);
       });
     });
 
@@ -411,6 +414,7 @@ export class JourneyDayCardComponent {
       this.lastCapturedSeq = event.seq;
       untracked(() => {
         this.applyCapturedPin(event);
+        this.capturedPinConsumed.emit(event.seq);
       });
     });
   }

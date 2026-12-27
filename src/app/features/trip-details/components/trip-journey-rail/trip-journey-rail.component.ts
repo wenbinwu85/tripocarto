@@ -123,6 +123,22 @@ export class TripJourneyRailComponent {
 
   protected readonly viewMode = signal<'by-stop' | 'all-days'>('by-stop');
   protected readonly openLegRequest = signal<OpenLegRequest | null>(null);
+  private readonly consumedCapturedPinKey = signal<string | null>(null);
+  private readonly consumedQuickAddKey = signal<string | null>(null);
+  protected readonly activeCapturedPin = computed<CapturedPinEvent | null>(() => {
+    const pin = this.capturedPin();
+    if (!pin) return null;
+    const key = `${this.trip().id}:${pin.seq}`;
+    return key === this.consumedCapturedPinKey() ? null : pin;
+  });
+  protected readonly activeQuickAddRequest = computed<OpenQuickAddRequest | null>(
+    () => {
+      const req = this.openQuickAddRequest();
+      if (!req) return null;
+      const key = `${this.trip().id}:${req.seq}`;
+      return key === this.consumedQuickAddKey() ? null : req;
+    },
+  );
   protected readonly minStopDays = MIN_STOP_DAYS;
   protected readonly maxStopDays = MAX_STOP_DAYS;
   protected readonly onlyStopDrag = onlyStopDragPredicate;
@@ -278,7 +294,28 @@ export class TripJourneyRailComponent {
   }
 
   protected setViewMode(mode: 'by-stop' | 'all-days'): void {
+    if (mode === 'all-days') {
+      this.openLegRequest.set(null);
+    }
     this.viewMode.set(mode);
+  }
+
+  protected onCapturedPinConsumed(seq: number): void {
+    if (this.capturedPin()?.seq === seq) {
+      this.consumedCapturedPinKey.set(`${this.trip().id}:${seq}`);
+    }
+  }
+
+  protected onQuickAddConsumed(seq: number): void {
+    if (this.openQuickAddRequest()?.seq === seq) {
+      this.consumedQuickAddKey.set(`${this.trip().id}:${seq}`);
+    }
+  }
+
+  protected onLegRequestConsumed(seq: number): void {
+    if (this.openLegRequest()?.seq === seq) {
+      this.openLegRequest.set(null);
+    }
   }
 
   protected toggleActivityPins(): void {

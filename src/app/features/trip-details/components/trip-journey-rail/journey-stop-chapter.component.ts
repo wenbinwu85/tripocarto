@@ -106,6 +106,9 @@ export class JourneyStopChapterComponent {
   readonly openDocument = output<string>();
   readonly openExpense = output<string>();
   readonly activityDropped = output<CdkDragDrop<ActivityContainer>>();
+  readonly capturedPinConsumed = output<number>();
+  readonly quickAddConsumed = output<number>();
+  readonly legRequestConsumed = output<number>();
 
   readonly i18n = inject(I18nService);
   private readonly tripService = inject(TripService);
@@ -224,9 +227,11 @@ export class JourneyStopChapterComponent {
           ? startLabel
           : `${startLabel}–${endLabel}`,
       );
-    }
-    if (sched.nights > 0) {
-      parts.push(this.i18n.t('journey.nightsShort', {count: sched.nights}));
+      if (sched.nights > 0) {
+        parts.push(this.i18n.t('journey.nightsShort', {count: sched.nights}));
+      } else if (sched.dayCount > 0) {
+        parts.push(this.i18n.formatDaysCount(sched.dayCount));
+      }
     } else if (sched.dayCount > 0) {
       parts.push(this.i18n.formatDaysCount(sched.dayCount));
     }
@@ -367,6 +372,7 @@ export class JourneyStopChapterComponent {
       this.lastLegRequestSeq = req.seq;
       untracked(() => {
         this.openLegEditor();
+        this.legRequestConsumed.emit(req.seq);
       });
     });
 
@@ -392,6 +398,7 @@ export class JourneyStopChapterComponent {
           },
         });
         this.closeHotelEditor();
+        this.capturedPinConsumed.emit(event.seq);
       });
     });
   }

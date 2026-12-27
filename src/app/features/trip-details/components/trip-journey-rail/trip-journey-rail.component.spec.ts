@@ -560,6 +560,207 @@ describe('TripJourneyRailComponent', () => {
     expect(tripService.getTrip(seeded.id)!.stops[2].stay?.name).toBe(
       'The Celestine Gion',
     );
+
+    // Captured pin for activity opens Quick-Add / fills place & category on target day
+    syncTripInputs(seeded.id, {
+      capturedPin: {
+        target: {kind: 'activity', dayId: 'd-t1'},
+        place: {name: 'Skytree', lat: 35.7101, lng: 139.8107},
+        suggestedCategory: 'sight',
+        seq: 2,
+      },
+    });
+    const pinnedInput = dayCard.querySelector(
+      `input[placeholder="${i18n.t('journey.searchOrTypePlaceholder')}"]`,
+    ) as HTMLInputElement;
+    expect(pinnedInput).not.toBeNull();
+    expect(pinnedInput.value).toBe('Skytree');
+    expect(dayCard.textContent).toContain('Skytree');
+
+    // Close the Quick-Add form and toggle By Stop -> All Days -> By Stop; activity capturedPin must NOT replay
+    const cancelBtn = Array.from(dayCard.querySelectorAll('button')).find(btn =>
+      btn.textContent?.trim() === i18n.t('common.cancel'),
+    ) as HTMLButtonElement;
+    cancelBtn.click();
+    fixture.detectChanges();
+
+    findButtonByText(i18n.t('journey.viewAllDays'))!.click();
+    fixture.detectChanges();
+    findButtonByText(i18n.t('journey.viewByStop'))!.click();
+    fixture.detectChanges();
+
+    const remountedDay = fixture.nativeElement.querySelector(
+      '#journey-day-d-t1',
+    ) as HTMLElement;
+    expect(
+      remountedDay.querySelector(
+        `input[placeholder="${i18n.t('journey.searchOrTypePlaceholder')}"]`,
+      ),
+    ).toBeNull();
+  });
+
+  it('does not replay consumed hotel capturedPin after clearing hotel and toggling views', () => {
+    const seeded = seedTrip(buildJapanTestTrip());
+    syncTripInputs(seeded.id, {
+      capturedPin: {
+        target: {kind: 'hotel', stopId: 's-kyoto'},
+        place: {name: 'The Celestine Gion', lat: 34.999, lng: 135.774},
+        seq: 10,
+      },
+    });
+    expect(tripService.getTrip(seeded.id)!.stops[2].stay?.name).toBe(
+      'The Celestine Gion',
+    );
+
+    // Clear the hotel and refresh inputs while keeping the stale capturedPin prop
+    tripService.updateStop(seeded.id, 's-kyoto', {stay: undefined});
+    syncTripInputs(seeded.id);
+    expect(tripService.getTrip(seeded.id)!.stops[2].stay).toBeUndefined();
+
+    // Switch By Stop -> All Days -> By Stop (destroys & recreates JourneyStopChapterComponent)
+    findButtonByText(i18n.t('journey.viewAllDays'))!.click();
+    fixture.detectChanges();
+    findButtonByText(i18n.t('journey.viewByStop'))!.click();
+    fixture.detectChanges();
+
+    expect(tripService.getTrip(seeded.id)!.stops[2].stay).toBeUndefined();
+  });
+
+  it('does not reopen Quick-Add form on collapse/expand or view switch after consuming openQuickAddRequest', () => {
+    const seeded = seedTrip(buildJapanTestTrip());
+    expandedStops.set(new Set(['s-tokyo']));
+    syncTripInputs(seeded.id, {
+      openQuickAddRequest: {dayId: 'd-t1', seq: 5},
+    });
+
+    const dayCard = fixture.nativeElement.querySelector('#journey-day-d-t1') as HTMLElement;
+    expect(
+      dayCard.querySelector(
+        `input[placeholder="${i18n.t('journey.searchOrTypePlaceholder')}"]`,
+      ),
+    ).not.toBeNull();
+
+    // Close the Quick-Add form
+    const cancelBtn = Array.from(dayCard.querySelectorAll('button')).find(btn =>
+      btn.textContent?.trim() === i18n.t('common.cancel'),
+    ) as HTMLButtonElement;
+    cancelBtn.click();
+    fixture.detectChanges();
+
+    // Collapse and re-expand the stop while parent still holds openQuickAddRequest
+    expandedStops.set(new Set());
+    syncTripInputs(seeded.id);
+    expandedStops.set(new Set(['s-tokyo']));
+    syncTripInputs(seeded.id);
+
+    const expandedDay = fixture.nativeElement.querySelector(
+      '#journey-day-d-t1',
+    ) as HTMLElement;
+    expect(
+      expandedDay.querySelector(
+        `input[placeholder="${i18n.t('journey.searchOrTypePlaceholder')}"]`,
+      ),
+    ).toBeNull();
+
+    // Also verify switching All Days -> By Stop does not reopen Quick-Add
+    findButtonByText(i18n.t('journey.viewAllDays'))!.click();
+    fixture.detectChanges();
+    findButtonByText(i18n.t('journey.viewByStop'))!.click();
+    fixture.detectChanges();
+
+    const remountedDay = fixture.nativeElement.querySelector(
+      '#journey-day-d-t1',
+    ) as HTMLElement;
+    expect(
+      remountedDay.querySelector(
+        `input[placeholder="${i18n.t('journey.searchOrTypePlaceholder')}"]`,
+      ),
+    ).toBeNull();
+  });
+
+  it('does not reopen Leg Editor when toggling By Stop -> All Days -> By Stop after closing it', () => {
+    const seeded = seedTrip(buildJapanTestTrip());
+    tripService.upsertRouteLeg(seeded.id, 's-nikko', 's-kyoto', {
+      mode: 'train',
+      carrier: 'Shinkansen',
+      departureTime: '10:00',
+      durationMinutes: 120,
+    });
+    syncTripInputs(seeded.id);
+
+    // Open Leg Editor from All Days Transfer Transit Card
+    findButtonByText(i18n.t('journey.viewAllDays'))!.click();
+    fixture.detectChanges();
+    const kyotoDay = fixture.nativeElement.querySelector('#journey-day-d-k1') as HTMLElement;
+    const editLegBtn = Array.from(kyotoDay.querySelectorAll('button')).find(btn =>
+      btn.textContent?.includes(i18n.t('leg.editLeg')),
+    ) as HTMLButtonElement;
+    editLegBtn.click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector(
+        `input[placeholder="${i18n.t('leg.carrierPlaceholder')}"]`,
+      ),
+    ).not.toBeNull();
+
+    // Close the editor via Cancel
+    const cancelBtn = Array.from<HTMLButtonElement>(
+      fixture.nativeElement.querySelectorAll('button'),
+    ).find(btn => btn.textContent?.trim() === i18n.t('common.cancel'))!;
+    cancelBtn.click();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector(
+        `input[placeholder="${i18n.t('leg.carrierPlaceholder')}"]`,
+      ),
+    ).toBeNull();
+
+    // Toggle By Stop -> All Days -> By Stop; editor must remain closed
+    findButtonByText(i18n.t('journey.viewAllDays'))!.click();
+    fixture.detectChanges();
+    findButtonByText(i18n.t('journey.viewByStop'))!.click();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector(
+        `input[placeholder="${i18n.t('leg.carrierPlaceholder')}"]`,
+      ),
+    ).toBeNull();
+  });
+
+  it('displays "4 days" instead of nights on an undated 4-day stop', () => {
+    const undated: Trip = {
+      ...buildJapanTestTrip(),
+      startDate: undefined,
+      stops: [
+        {
+          id: 's-paris',
+          name: 'Paris',
+          lat: 48.8566,
+          lng: 2.3522,
+          countryCode: 'FR',
+          countryName: 'France',
+          days: [
+            {id: 'd-p1', activities: []},
+            {id: 'd-p2', activities: []},
+            {id: 'd-p3', activities: []},
+            {id: 'd-p4', activities: []},
+          ],
+          ideas: [],
+        },
+      ],
+      legs: [],
+    };
+    const seeded = seedTrip(undated);
+    expandedStops.set(new Set(['s-paris']));
+    syncTripInputs(seeded.id);
+
+    const chapter = fixture.nativeElement.querySelector(
+      '#stop-chapter-s-paris',
+    ) as HTMLElement;
+    expect(chapter.textContent).toContain('4 days');
+    expect(chapter.textContent).not.toContain('4n');
+    expect(chapter.textContent).not.toContain('3n');
   });
 
   it('adds a new stop via inline bottom Quick-Add Stop bar and emits stopAdded', () => {
