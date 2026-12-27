@@ -64,13 +64,17 @@ describe('HeaderActionsComponent', () => {
     expect(profileMenu.classList.contains('hud-scrollbar')).toBe(true);
   });
 
-  it('positions notifications and profile popovers upward at top-start when configured', () => {
+  it('positions notifications and profile popovers upward at top-start anchored to the outer bar when configured', () => {
     fixture.componentRef.setInput('menuPlacement', 'top-start');
     fixture.detectChanges();
 
     expect(fixture.componentInstance.menuPlacement()).toBe('top-start');
 
     const notificationsMenu = openMenu(i18n.t('header.upcomingTrips'));
+    const notificationsWrapper = notificationsMenu.parentElement!;
+    const barContainer = fixture.nativeElement.firstElementChild as HTMLElement;
+    expect(notificationsWrapper.classList.contains('relative')).toBe(false);
+    expect(barContainer.classList.contains('relative')).toBe(true);
     expect(notificationsMenu.classList.contains('bottom-full')).toBe(true);
     expect(notificationsMenu.classList.contains('left-0')).toBe(true);
     expect(notificationsMenu.classList.contains('mb-2.5')).toBe(true);
@@ -82,6 +86,8 @@ describe('HeaderActionsComponent', () => {
     );
 
     const profileMenu = openMenu(i18n.t('header.accountMenuAria'));
+    const profileWrapper = profileMenu.parentElement!;
+    expect(profileWrapper.classList.contains('relative')).toBe(false);
     expect(profileMenu.classList.contains('bottom-full')).toBe(true);
     expect(profileMenu.classList.contains('left-0')).toBe(true);
     expect(profileMenu.classList.contains('mb-2.5')).toBe(true);
@@ -94,11 +100,42 @@ describe('HeaderActionsComponent', () => {
     fixture.componentRef.setInput('menuPlacement', 'bottom-end');
     fixture.detectChanges();
 
+    expect(profileWrapper.classList.contains('relative')).toBe(true);
     expect(profileMenu.classList.contains('top-full')).toBe(true);
     expect(profileMenu.classList.contains('right-0')).toBe(true);
     expect(profileMenu.classList.contains('mt-2.5')).toBe(true);
     expect(profileMenu.classList.contains('bottom-full')).toBe(false);
     expect(profileMenu.classList.contains('left-0')).toBe(false);
     expect(profileMenu.classList.contains('mb-2.5')).toBe(false);
+  });
+
+  it('closes open popover and prevents default on Escape while ignoring already-prevented events', () => {
+    openMenu(i18n.t('header.upcomingTrips'));
+
+    const prevented = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    prevented.preventDefault();
+    document.dispatchEvent(prevented);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).not.toBeNull();
+
+    const activeEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(activeEscape);
+    fixture.detectChanges();
+    expect(activeEscape.defaultPrevented).toBe(true);
+    expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+
+    // Closed popover should not claim Escape
+    const idleEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(idleEscape);
+    expect(idleEscape.defaultPrevented).toBe(false);
   });
 });

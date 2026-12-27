@@ -553,6 +553,53 @@ describe('MapComponent stop focus behavior', () => {
     expect(activeHotelTitles()).toEqual(['Kyoto Ryokan (Hotel)']);
     expect(activeActivityTitles()).toEqual(['Fushimi Inari', 'Nishiki Market']);
   });
+
+  it('closes basemap style menu and prevents default on Escape while ignoring already-prevented events', () => {
+    const toggleBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-style-menu] button',
+    ) as HTMLButtonElement | null;
+    expect(toggleBtn).not.toBeNull();
+    toggleBtn!.click();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-style-menu] [role="group"]',
+      ),
+    ).not.toBeNull();
+
+    const prevented = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    prevented.preventDefault();
+    document.dispatchEvent(prevented);
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-style-menu] [role="group"]',
+      ),
+    ).not.toBeNull();
+
+    const activeEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(activeEscape);
+    fixture.detectChanges();
+    expect(activeEscape.defaultPrevented).toBe(true);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-style-menu] [role="group"]',
+      ),
+    ).toBeNull();
+
+    const idleEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(idleEscape);
+    expect(idleEscape.defaultPrevented).toBe(false);
+  });
 });
 
 describe('map-popups and buildLocationsSignature (v3)', () => {

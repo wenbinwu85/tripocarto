@@ -90,7 +90,7 @@ export {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'isStyleMenuOpen.set(false)',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   templateUrl: './map.component.html',
   styles: [
@@ -462,6 +462,19 @@ export class MapComponent implements OnInit, OnDestroy {
     this.draftMarker = null;
     this.map?.remove();
     this.map = null;
+  }
+
+  dismissStyleMenu(): boolean {
+    if (!this.isStyleMenuOpen()) return false;
+    this.isStyleMenuOpen.set(false);
+    return true;
+  }
+
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
+    if (this.dismissStyleMenu()) {
+      event.preventDefault();
+    }
   }
 
   protected onDocumentClick(event: Event): void {

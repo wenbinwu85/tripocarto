@@ -28,7 +28,7 @@ import {downloadTextFile} from '../../../core/utils/download.utils';
   imports: [MatIconModule],
   host: {
     '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'closePopovers()',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   templateUrl: './header-actions.component.html',
 })
@@ -158,6 +158,21 @@ export class HeaderActionsComponent {
     this.openMenu.set(willOpen ? 'profile' : null);
     if (willOpen) {
       void this.mediaStorage.refreshStorageStats();
+    }
+  }
+
+  dismissOverlay(): boolean {
+    if (this.openMenu() === null && !this.confirmReset()) {
+      return false;
+    }
+    this.closePopovers();
+    return true;
+  }
+
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
+    if (this.dismissOverlay()) {
+      event.preventDefault();
     }
   }
 

@@ -42,7 +42,7 @@
   </button>
 
   <!-- Upcoming Trips Bell -->
-  <div class="relative">
+  <div [class.relative]="menuPlacement() === 'bottom-end'">
     <button
       type="button"
       (click)="toggleNotifications()"
@@ -126,7 +126,7 @@
   </div>
 
   <!-- Profile & Data Menu -->
-  <div class="relative">
+  <div [class.relative]="menuPlacement() === 'bottom-end'">
     <button
       type="button"
       (click)="toggleProfile()"

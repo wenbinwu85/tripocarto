@@ -42,7 +42,7 @@ let nextDropdownId = 0;
   host: {
     class: 'block',
     '(document:click)': 'onDocumentClick($event)',
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.escape)': 'onEscape($event)',
   },
   template: `
     <div
@@ -340,9 +340,22 @@ export class TripMapSearchBarComponent {
     return result.displayName !== result.name ? result.displayName : '';
   }
 
-  protected onEscape(): void {
+  dismissOverlay(): boolean {
     if (this.compact() && this.isExpanded()) {
       this.collapseSearch();
+      return true;
+    }
+    if (this.showDropdown() || this.isSearching()) {
+      this.cancelPendingSearch();
+      return true;
+    }
+    return false;
+  }
+
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) return;
+    if (this.dismissOverlay()) {
+      event.preventDefault();
       return;
     }
     this.cancelPendingSearch();

@@ -178,9 +178,23 @@ describe('TripMapSearchBarComponent', () => {
     expect(expandedInput).not.toBeNull();
     expect(document.activeElement).toBe(expandedInput);
 
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    const prevented = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    prevented.preventDefault();
+    document.dispatchEvent(prevented);
+    fixture.detectChanges();
+    expect(getSearchInput()).not.toBeNull();
+
+    const activeEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    document.dispatchEvent(activeEscape);
     fixture.detectChanges();
 
+    expect(activeEscape.defaultPrevented).toBe(true);
     expect(getSearchInput()).toBeNull();
     expect(toggleBtn!.getAttribute('aria-expanded')).toBe('false');
   });

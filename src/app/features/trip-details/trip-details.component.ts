@@ -13,6 +13,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import {isPlatformBrowser} from '@angular/common';
 import {Router, RouterLink} from '@angular/router';
@@ -132,6 +133,9 @@ export class TripDetailsComponent {
 
   private readonly moreMenuContainer =
     viewChild<ElementRef<HTMLElement>>('moreMenuContainer');
+  private readonly mapComponent = viewChild(MapComponent);
+  private readonly mapSearchBar = viewChild(TripMapSearchBarComponent);
+  private readonly headerActionsList = viewChildren(HeaderActionsComponent);
 
   protected readonly tabDefinitions: {
     id: DetailTab;
@@ -390,9 +394,20 @@ export class TripDetailsComponent {
         this.draftPin.set(null);
         this.highlightedActivityId.set(null);
         this.activeItineraryDayId.set(null);
+        this.focusedStopCoordinate.set(null);
         this.collapsedStopIds.set(new Set());
         this.isMoreMenuOpen.set(false);
         this.confirmDeleteTrip.set(false);
+        this.previewPhoto.set(null);
+        this.previewDoc.set(null);
+        this.showEditLocationModal.set(false);
+        this.editingStopId.set(null);
+        this.showAddLinkModal.set(false);
+        this.editingLinkId.set(null);
+        this.showAddPhotoModal.set(false);
+        this.editingPhotoId.set(null);
+        this.showEditNotesModal.set(false);
+        this.showEditTripModal.set(false);
         this.collapsedRailForTargeting = false;
       });
     });
@@ -430,6 +445,20 @@ export class TripDetailsComponent {
       event.preventDefault();
       this.isMoreMenuOpen.set(false);
       this.confirmDeleteTrip.set(false);
+      return;
+    }
+    for (const actions of this.headerActionsList()) {
+      if (actions.dismissOverlay()) {
+        event.preventDefault();
+        return;
+      }
+    }
+    if (this.mapSearchBar()?.dismissOverlay()) {
+      event.preventDefault();
+      return;
+    }
+    if (this.mapComponent()?.dismissStyleMenu()) {
+      event.preventDefault();
       return;
     }
     if (this.pinTarget()) {

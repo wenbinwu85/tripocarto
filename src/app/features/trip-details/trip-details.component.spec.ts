@@ -435,7 +435,7 @@ describe('TripDetailsComponent (v3)', () => {
     expect(fixture.componentInstance.activeItineraryDayId()).toBe(dayId);
     expect(fixture.componentInstance.highlightedActivityId()).toBe(activityId);
 
-    // Escape cancels pinTarget before draftPin
+    // Escape closes HeaderActions popover before pinTarget and draftPin
     fixture.componentInstance.pinTarget.set({kind: 'activity', dayId});
     fixture.componentInstance.draftPin.set({
       lat: 35.67,
@@ -444,6 +444,30 @@ describe('TripDetailsComponent (v3)', () => {
       isResolving: false,
     });
     fixture.detectChanges();
+
+    const bellBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'aside app-header-actions button[aria-label="Upcoming trips"]',
+    ) as HTMLButtonElement | null;
+    expect(bellBtn).not.toBeNull();
+    bellBtn!.click();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        'aside app-header-actions [role="menu"]',
+      ),
+    ).not.toBeNull();
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}),
+    );
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        'aside app-header-actions [role="menu"]',
+      ),
+    ).toBeNull();
+    expect(fixture.componentInstance.pinTarget()).not.toBeNull();
+    expect(fixture.componentInstance.draftPin()).not.toBeNull();
 
     document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}),
@@ -474,7 +498,7 @@ describe('TripDetailsComponent (v3)', () => {
       updatedZeroDayStop.days[0].id,
     );
 
-    // Switching routed tripId resets transient state
+    // Switching routed tripId resets transient state, focused coordinate, and open modals/lightboxes
     const otherTrip = tripService.addTrip({
       name: 'Other Trip',
       description: '',
@@ -493,12 +517,48 @@ describe('TripDetailsComponent (v3)', () => {
       isResolving: false,
     });
     fixture.componentInstance.pinTarget.set({kind: 'hotel', stopId});
+    fixture.componentInstance.focusedStopCoordinate.set({
+      lat: stopLat,
+      lng: stopLng,
+      zoom: 13,
+      seq: 99,
+    });
+    fixture.componentInstance.previewPhoto.set({
+      id: 'photo-1',
+      url: 'https://example.com/a.jpg',
+    });
+    fixture.componentInstance.previewDoc.set({
+      id: 'doc-1',
+      type: 'Hotel',
+      title: 'Hotel Voucher',
+    });
+    fixture.componentInstance.showEditLocationModal.set(true);
+    fixture.componentInstance.editingStopId.set(stopId);
+    fixture.componentInstance.showAddLinkModal.set(true);
+    fixture.componentInstance.editingLinkId.set('link-1');
+    fixture.componentInstance.showAddPhotoModal.set(true);
+    fixture.componentInstance.editingPhotoId.set('photo-1');
+    fixture.componentInstance.showEditNotesModal.set(true);
+    fixture.componentInstance.showEditTripModal.set(true);
+
     fixture.componentRef.setInput('id', otherTrip.id);
     fixture.detectChanges();
     expect(fixture.componentInstance.draftPin()).toBeNull();
     expect(fixture.componentInstance.pinTarget()).toBeNull();
     expect(fixture.componentInstance.activeItineraryDayId()).toBeNull();
+    expect(fixture.componentInstance.focusedStopCoordinate()).toBeNull();
+    expect(fixture.componentInstance.searchBiasCoord()).toBeNull();
     expect(fixture.componentInstance.openQuickAddRequest()).toBeNull();
     expect(fixture.componentInstance.highlightedActivityId()).toBeNull();
+    expect(fixture.componentInstance.previewPhoto()).toBeNull();
+    expect(fixture.componentInstance.previewDoc()).toBeNull();
+    expect(fixture.componentInstance.showEditLocationModal()).toBe(false);
+    expect(fixture.componentInstance.editingStopId()).toBeNull();
+    expect(fixture.componentInstance.showAddLinkModal()).toBe(false);
+    expect(fixture.componentInstance.editingLinkId()).toBeNull();
+    expect(fixture.componentInstance.showAddPhotoModal()).toBe(false);
+    expect(fixture.componentInstance.editingPhotoId()).toBeNull();
+    expect(fixture.componentInstance.showEditNotesModal()).toBe(false);
+    expect(fixture.componentInstance.showEditTripModal()).toBe(false);
   });
 });
