@@ -1,0 +1,296 @@
+<div class="relative h-dvh w-full overflow-hidden">
+  <!-- Full-Bleed Vector Map -->
+  <div class="absolute inset-0 z-0">
+    <app-map
+      [trips]="filteredTrips()"
+      [bucketLists]="
+        tripService.showBucketListOnMap() ? tripService.bucketLists() : []
+      "
+      [focusedTripId]="hoveredTripId()"
+      [fitPadding]="mapFitPadding()"
+      [showCountryOverlay]="tripService.showCountriesOnMap()"
+      [visitedCountryCodes]="tripService.visitedCountryCodes()"
+      [plannedCountryCodes]="tripService.plannedCountryCodes()"
+    ></app-map>
+  </div>
+
+  <!-- Collapsed Atlas Pill -->
+  @if (isSidebarCollapsed()) {
+    <button
+      type="button"
+      (click)="isSidebarCollapsed.set(false)"
+      class="hud-glass hud-enter fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-3 z-30 flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full py-2 pr-3 pl-3.5 text-slate-900 transition-all hover:bg-white active:scale-95 md:top-4 md:bottom-auto md:left-4 md:min-h-0"
+      [attr.aria-label]="i18n.t('dashboard.showSidebar')"
+    >
+      <mat-icon class="h-[18px] w-[18px] text-[18px] text-[#d95d39]">explore</mat-icon>
+      <span class="font-serif text-base font-semibold tracking-tight">{{ i18n.t('brand.name') }}</span>
+      <span class="rounded-full bg-slate-900/8 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+        {{ filteredTrips().length }}
+      </span>
+      <mat-icon class="h-[18px] w-[18px] text-[18px] text-slate-500">chevron_right</mat-icon>
+    </button>
+  }
+
+  <!-- Unified Floating Atlas Rail (Mobile Bottom Sheet / Desktop Left Rail) -->
+  @if (!isSidebarCollapsed()) {
+    <aside
+      [attr.aria-label]="i18n.t('dashboard.railAria')"
+      class="hud-glass hud-sheet-enter md:hud-enter fixed inset-x-0 top-auto bottom-0 z-30 flex flex-col overflow-hidden rounded-t-[24px] rounded-b-none pb-[env(safe-area-inset-bottom)] transition-[height] duration-200 ease-out md:inset-x-auto md:top-4 md:right-auto md:bottom-4 md:left-4 md:h-auto md:w-[376px] md:rounded-[24px] md:pb-0"
+      [class]="mobileSheetHeight() === 'full' ? 'h-[85dvh]' : 'h-[56dvh]'"
+    >
+      <!-- Mobile Bottom-Sheet Grabber -->
+      <button
+        type="button"
+        (click)="toggleMobileSheetHeight()"
+        (touchstart)="onSheetTouchStart($event)"
+        (touchend)="onSheetTouchEnd($event)"
+        [attr.aria-label]="
+          mobileSheetHeight() === 'full'
+            ? i18n.t('dashboard.hideSidebar')
+            : i18n.t('dashboard.showSidebar')
+        "
+        class="flex w-full shrink-0 cursor-pointer items-center justify-center py-2.5 md:hidden"
+      >
+        <span class="h-1.5 w-10 rounded-full bg-slate-900/20"></span>
+      </button>
+
+      <!-- Rail Header -->
+      <div class="flex shrink-0 items-center justify-between gap-2 px-5 pt-1 pb-3.5 md:pt-4">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-[#fcfbf8] shadow-sm">
+            <mat-icon class="h-[18px] w-[18px] text-[18px]">explore</mat-icon>
+          </div>
+          <div class="leading-tight">
+            <h1 class="font-serif text-lg font-semibold tracking-tight text-slate-900">
+              {{ i18n.t('brand.name') }}
+            </h1>
+            <p class="font-mono text-[9.5px] uppercase tracking-widest text-slate-500">
+              {{ i18n.t('brand.subtitle') }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            (click)="showAddModal.set(true)"
+            class="flex min-h-10 cursor-pointer items-center gap-1 rounded-full bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] active:scale-95 md:min-h-0 md:px-3 md:py-1.5"
+            [attr.aria-label]="i18n.t('dashboard.newTripAria')"
+          >
+            <mat-icon class="h-[15px] w-[15px] text-[15px]">add</mat-icon>
+            <span>{{ i18n.t('dashboard.newTrip') }}</span>
+          </button>
+          <button
+            type="button"
+            (click)="isSidebarCollapsed.set(true)"
+            class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-900/6 hover:text-slate-900 active:scale-95 md:h-8 md:w-8"
+            [title]="i18n.t('dashboard.hideSidebarTitle')"
+            [attr.aria-label]="i18n.t('dashboard.hideSidebar')"
+          >
+            <mat-icon class="h-[20px] w-[20px] text-[20px] md:hidden">expand_more</mat-icon>
+            <mat-icon class="hidden h-[18px] w-[18px] text-[18px] md:inline-flex">chevron_left</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact 4-Metric Telemetry Bar -->
+      <div class="grid shrink-0 grid-cols-4 border-y border-slate-900/8 bg-[#f3f0ea]/55 px-3 py-2.5 text-center">
+        <div class="flex flex-col justify-center border-r border-slate-900/8">
+          <span class="font-mono text-sm font-semibold tabular-nums text-slate-900">
+            {{ tripService.pastTrips().length }}
+          </span>
+          <span class="font-mono text-[9px] uppercase tracking-wider text-slate-500">
+            {{ i18n.t('dashboard.metricPast') }}
+          </span>
+        </div>
+        <div class="flex flex-col justify-center border-r border-slate-900/8">
+          <span class="font-mono text-sm font-semibold tabular-nums text-[#d95d39]">
+            {{ tripService.plannedTrips().length }}
+          </span>
+          <span class="font-mono text-[9px] uppercase tracking-wider text-slate-500">
+            {{ i18n.t('dashboard.metricPlanned') }}
+          </span>
+        </div>
+        <div class="flex flex-col justify-center border-r border-slate-900/8">
+          <span class="font-mono text-sm font-semibold tabular-nums text-slate-900">
+            {{ tripService.totalBucketListItems() }}
+          </span>
+          <span class="font-mono text-[9px] uppercase tracking-wider text-slate-500">
+            {{ i18n.t('dashboard.metricBucket') }}
+          </span>
+        </div>
+        <button
+          type="button"
+          (click)="
+            tripService.showCountriesOnMap.set(
+              !tripService.showCountriesOnMap()
+            )
+          "
+          class="flex min-h-10 cursor-pointer flex-col items-center justify-center rounded-lg transition-colors hover:bg-teal-500/8"
+          [class]="
+            tripService.showCountriesOnMap()
+              ? 'bg-teal-500/10 text-teal-800'
+              : ''
+          "
+          [title]="i18n.t('nav.toggleCountriesTitle')"
+          [attr.aria-pressed]="tripService.showCountriesOnMap()"
+        >
+          <span
+            class="font-mono text-sm font-semibold tabular-nums"
+            [class]="
+              tripService.showCountriesOnMap()
+                ? 'text-teal-700'
+                : 'text-slate-900'
+            "
+          >
+            {{ tripService.totalCountriesVisited() }}
+          </span>
+          <span
+            class="font-mono text-[9px] uppercase tracking-wider"
+            [class]="
+              tripService.showCountriesOnMap()
+                ? 'text-teal-700/90'
+                : 'text-slate-500'
+            "
+          >
+            {{ i18n.t('dashboard.metricCountries') }}
+          </span>
+        </button>
+      </div>
+
+      <!-- Segmented Workspace Switcher -->
+      <div class="shrink-0 px-4 pt-3 pb-2">
+        <div
+          class="grid grid-cols-3 gap-1 rounded-2xl border border-slate-900/6 bg-[#f3f0ea]/80 p-1"
+          role="tablist"
+          [attr.aria-label]="i18n.t('dashboard.sectionsAria')"
+        >
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeSection() === 'journeys'"
+            (click)="activeSection.set('journeys')"
+            class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
+            [class]="
+              activeSection() === 'journeys'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            "
+          >
+            <span>{{ i18n.t('dashboard.tabJourneys') }}</span>
+            <span
+              class="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] leading-none"
+              [class]="
+                activeSection() === 'journeys'
+                  ? 'bg-slate-900/8 text-slate-700'
+                  : 'bg-slate-900/5 text-slate-500'
+              "
+            >
+              {{ filteredTrips().length }}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeSection() === 'bucket'"
+            (click)="activeSection.set('bucket')"
+            class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
+            [class]="
+              activeSection() === 'bucket'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            "
+          >
+            <span>{{ i18n.t('dashboard.tabBucket') }}</span>
+            <span
+              class="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] leading-none"
+              [class]="
+                activeSection() === 'bucket'
+                  ? 'bg-slate-900/8 text-slate-700'
+                  : 'bg-slate-900/5 text-slate-500'
+              "
+            >
+              {{ tripService.totalBucketListItems() }}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeSection() === 'calendar'"
+            (click)="activeSection.set('calendar')"
+            class="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-all md:min-h-0 md:py-1.5"
+            [class]="
+              activeSection() === 'calendar'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            "
+          >
+            <span>{{ i18n.t('dashboard.tabCalendar') }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Content Body -->
+      <div class="hud-scrollbar flex-1 overflow-y-auto px-4 pt-2 pb-4">
+        @switch (activeSection()) {
+          @case ('journeys') {
+            <app-dashboard-journeys-list
+              [trips]="filteredTrips()"
+              [sortBy]="tripService.sortBy()"
+              (sortByChange)="tripService.sortBy.set($event)"
+              (hoverTrip)="hoveredTripId.set($event)"
+              (toggleStatus)="tripService.toggleTripStatus($event)"
+              (duplicateTrip)="duplicateTrip($event)"
+              (deleteTrip)="tripService.deleteTrip($event)"
+            />
+          }
+
+          @case ('bucket') {
+            <app-dashboard-bucket-lists
+              [bucketLists]="tripService.bucketLists()"
+              [plannedTrips]="tripService.plannedTrips()"
+              (createList)="openBucketListModal()"
+              (editList)="openBucketListModal($event)"
+              (addItem)="openBucketListItemModal($event)"
+              (editItem)="openBucketListItemModal($event.listId, $event.item)"
+              (removeItem)="tripService.removeBucketListItem($event.listId, $event.itemId)"
+              (toggleVisited)="toggleVisited($event.listId, $event.item)"
+              (reorderList)="tripService.reorderBucketList($event.listId, $event.previousIndex, $event.currentIndex)"
+              (promoteToNewTrip)="promoteToNewTrip($event.listId, $event.itemId)"
+              (promoteToExistingTrip)="promoteToExistingTrip($event.listId, $event.itemId, $event.tripId)"
+            />
+          }
+
+          @case ('calendar') {
+            <app-dashboard-calendar
+              [trips]="filteredTrips()"
+              (hoverTrip)="hoveredTripId.set($event)"
+            />
+          }
+        }
+      </div>
+    </aside>
+  }
+</div>
+
+@if (showAddModal()) {
+  <app-trip-form-modal
+    (tripCreated)="onTripCreated($event)"
+    (closeModal)="showAddModal.set(false)"
+  ></app-trip-form-modal>
+}
+
+@if (showAddBucketListModal() && selectedListId()) {
+  <app-bucket-list-form-modal
+    [listId]="selectedListId()!"
+    [item]="editingBucketListItem()"
+    (closeModal)="closeBucketListItemModal()"
+  ></app-bucket-list-form-modal>
+}
+
+@if (showBucketListModal()) {
+  <app-bucket-list-modal
+    [list]="selectedList()"
+    (closeModal)="closeBucketListModal()"
+  ></app-bucket-list-modal>
+}

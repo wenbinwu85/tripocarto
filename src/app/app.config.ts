@@ -10,8 +10,8 @@ import {provideHttpClient, withFetch} from '@angular/common/http';
 import {provideServiceWorker} from '@angular/service-worker';
 
 import {routes} from './app.routes';
-import {I18nService} from './services/i18n.service';
-import {ThemeService} from './services/theme.service';
+import {I18nService} from './core/services/i18n.service';
+import {ThemeService} from './core/services/theme.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [

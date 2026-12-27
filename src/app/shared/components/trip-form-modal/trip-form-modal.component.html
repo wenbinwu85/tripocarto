@@ -1,0 +1,441 @@
+<app-modal-shell
+  [title]="tripId() ? i18n.t('tripModal.editTitle') : i18n.t('tripModal.createTitle')"
+  titleId="trip-modal-title"
+  maxWidthClass="sm:max-w-lg"
+  footerClass="flex items-center justify-between gap-3 border-t border-slate-900/8 bg-[#f3f0ea]/50 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4"
+  (closeModal)="closeModal.emit()"
+>
+  @if (!tripId()) {
+    <p
+      modalSubtitle
+      class="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-500"
+    >
+      {{ i18n.t('tripModal.stepOf', {step: wizardStep()}) }}
+    </p>
+  }
+
+  @if (!tripId()) {
+    <div
+      modalSubheader
+      class="grid grid-cols-2 gap-1 border-b border-slate-900/8 bg-white/45 p-2"
+    >
+      <button
+        type="button"
+        (click)="wizardStep.set(1)"
+        class="min-h-10 cursor-pointer rounded-xl py-2 text-xs font-semibold transition-all"
+        [class]="
+          wizardStep() === 1
+            ? 'bg-white text-slate-900 shadow-sm'
+            : 'text-slate-500 hover:text-slate-800'
+        "
+      >
+        {{ i18n.t('tripModal.step1') }}
+      </button>
+      <button
+        type="button"
+        [disabled]="tripForm.invalid"
+        (click)="goToStep2()"
+        class="min-h-10 cursor-pointer rounded-xl py-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45"
+        [class]="
+          wizardStep() === 2
+            ? 'bg-white text-slate-900 shadow-sm'
+            : 'text-slate-500 hover:text-slate-800'
+        "
+      >
+        {{ i18n.t('tripModal.step2') }}
+      </button>
+    </div>
+  }
+
+  <form
+    id="trip-form"
+    [formGroup]="tripForm"
+    (ngSubmit)="onSubmit()"
+    class="flex flex-col gap-4"
+  >
+  @if (wizardStep() === 1 || tripId()) {
+    <!-- Name + Character Count -->
+    <div class="flex flex-col gap-1.5">
+      <div class="flex items-center justify-between">
+        <label for="tripName" class="text-sm font-medium text-slate-700">
+          {{ i18n.t('tripModal.nameLabel') }}
+        </label>
+        <span class="font-mono text-[10px] text-slate-400">
+          {{ nameLength() }}/50
+        </span>
+      </div>
+      <input
+        id="tripName"
+        type="text"
+        formControlName="name"
+        [placeholder]="i18n.t('tripModal.namePlaceholder')"
+        class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 text-sm transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+      />
+    </div>
+
+    <!-- Description -->
+    <div class="flex flex-col gap-1.5">
+      <label for="tripDesc" class="text-sm font-medium text-slate-700">
+        {{ i18n.t('tripModal.descLabel') }}
+      </label>
+      <textarea
+        id="tripDesc"
+        formControlName="description"
+        rows="2"
+        [placeholder]="i18n.t('tripModal.descPlaceholder')"
+        class="w-full resize-none rounded-xl border border-slate-900/15 bg-white px-3 py-2 text-sm transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+      ></textarea>
+    </div>
+
+    <!-- Status Segmented Toggle & Budget -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="flex flex-col gap-1.5">
+        <span class="text-sm font-medium text-slate-700">
+          {{ i18n.t('tripModal.statusLabel') }}
+        </span>
+        <div class="grid grid-cols-2 gap-1 rounded-xl border border-slate-900/10 bg-[#f3f0ea]/80 p-1">
+          <button
+            type="button"
+            (click)="setStatus('planned')"
+            class="min-h-10 cursor-pointer rounded-lg py-2 text-xs font-semibold transition-all"
+            [class]="
+              statusValue() === 'planned'
+                ? 'bg-[#d95d39] text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            "
+          >
+            {{ i18n.t('common.planned') }}
+          </button>
+          <button
+            type="button"
+            (click)="setStatus('past')"
+            class="min-h-10 cursor-pointer rounded-lg py-2 text-xs font-semibold transition-all"
+            [class]="
+              statusValue() === 'past'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            "
+          >
+            {{ i18n.t('common.past') }}
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="tripBudget" class="text-sm font-medium text-slate-700">
+          {{ i18n.t('tripModal.budgetLabel') }}
+        </label>
+        <div class="flex gap-1.5">
+          <div class="relative flex-1">
+            <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs text-slate-400">
+              {{ i18n.getCurrencySymbol(budgetCurrencyValue()) }}
+            </span>
+            <input
+              id="tripBudget"
+              type="number"
+              min="0"
+              step="any"
+              formControlName="budgetTotal"
+              [placeholder]="i18n.t('common.optional')"
+              class="w-full rounded-xl border border-slate-900/15 bg-white py-2 pr-2.5 pl-7 font-mono text-sm transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+            />
+          </div>
+          <select
+            id="tripBudgetCurrency"
+            formControlName="budgetCurrency"
+            [attr.aria-label]="i18n.t('tripModal.currencyLabel')"
+            class="w-20 shrink-0 rounded-xl border border-slate-900/15 bg-white px-2 py-2 font-mono text-xs font-semibold text-slate-700 focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+          >
+            @for (code of supportedCurrencies; track code) {
+              <option [value]="code">{{ code }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Curated Color Swatches -->
+    <div class="flex flex-col gap-1.5">
+      <span class="text-sm font-medium text-slate-700">
+        {{ i18n.t('tripModal.colorLabel') }}
+      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        @for (swatch of colorSwatches; track swatch.hex) {
+          <button
+            type="button"
+            (click)="setColor(swatch.hex)"
+            class="h-7 w-7 cursor-pointer rounded-full border-2 transition-transform hover:scale-110"
+            [style.backgroundColor]="swatch.hex"
+            [class]="
+              colorValue().toLowerCase() === swatch.hex.toLowerCase()
+                ? 'scale-110 border-slate-900 ring-2 ring-slate-900/20'
+                : 'border-white shadow-sm'
+            "
+            [title]="i18n.getColorSwatchLabel(swatch.hex)"
+            [attr.aria-label]="
+              i18n.t('tripModal.selectColorAria', {
+                label: i18n.getColorSwatchLabel(swatch.hex),
+              })
+            "
+            [attr.aria-pressed]="
+              colorValue().toLowerCase() === swatch.hex.toLowerCase()
+            "
+          ></button>
+        }
+        <label
+          class="flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white px-2.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-900/25"
+          [title]="i18n.t('tripModal.customColorTitle')"
+        >
+          <input
+            id="tripColor"
+            type="color"
+            formControlName="color"
+            class="h-4 w-4 cursor-pointer rounded border-0 p-0"
+          />
+          <span class="font-mono text-[10px] uppercase">{{ colorValue() }}</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Dates + Live Duration Pill -->
+    <div class="grid grid-cols-2 gap-4">
+      <div class="flex flex-col gap-1.5">
+        <label for="tripStart" class="text-sm font-medium text-slate-700">
+          {{ i18n.t('tripModal.startDateLabel') }}
+        </label>
+        <input
+          id="tripStart"
+          type="date"
+          formControlName="startDate"
+          class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 font-mono text-xs transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+        />
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <label for="tripEnd" class="text-sm font-medium text-slate-700">
+            {{ i18n.t('tripModal.endDateLabel') }}
+          </label>
+          @if (durationDays(); as days) {
+            <span class="rounded-full bg-[#f3f0ea] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-slate-700">
+              {{ i18n.formatDaysCount(days) }}
+            </span>
+          }
+        </div>
+        <input
+          id="tripEnd"
+          type="date"
+          formControlName="endDate"
+          class="w-full rounded-xl border border-slate-900/15 bg-white px-3 py-2 font-mono text-xs transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+        />
+      </div>
+    </div>
+
+    @if (tripForm.hasError('dateRangeInvalid')) {
+      <p class="rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700">
+        {{ i18n.t('tripModal.dateRangeInvalid') }}
+      </p>
+    }
+
+    @if (suggestSwitchToPast()) {
+      <div class="flex items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-900">
+        <span>{{ i18n.t('tripModal.datesAlreadyPassed') }}</span>
+        <button
+          type="button"
+          (click)="setStatus('past')"
+          class="shrink-0 cursor-pointer rounded-full bg-slate-900 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#d95d39]"
+        >
+          {{ i18n.t('tripModal.switchToPast') }}
+        </button>
+      </div>
+    }
+
+    @if (tripId() && startDateDeltaDays() !== 0 && shiftableScheduleCount() > 0) {
+      <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#d95d39]/25 bg-[#d95d39]/8 px-3 py-2.5 text-xs font-medium text-slate-800">
+        <input
+          type="checkbox"
+          [checked]="shiftScheduleWithDates()"
+          (change)="toggleShiftSchedule($event)"
+          class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39]"
+        />
+        <span>
+          {{
+            i18n.t('tripModal.shiftScheduleLabel', {
+              count: shiftableScheduleCount(),
+              delta: i18n.formatDayDelta(startDateDeltaDays()),
+            })
+          }}
+        </span>
+      </label>
+    }
+  } @else {
+    <!-- Step 2: Initial Stops & Setup -->
+    <div class="relative flex flex-col gap-1.5">
+      <label for="wizardStopSearch" class="text-sm font-medium text-slate-700">
+        {{ i18n.t('tripModal.initialStopsLabel') }}
+      </label>
+      <div class="relative">
+        <mat-icon
+          class="pointer-events-none absolute top-1/2 left-3 h-[18px] w-[18px] -translate-y-1/2 text-[18px] text-slate-400"
+        >
+          search
+        </mat-icon>
+        <input
+          id="wizardStopSearch"
+          type="text"
+          [value]="stopSearchQuery()"
+          (input)="onStopSearchInput($event)"
+          [placeholder]="i18n.t('tripModal.stopSearchPlaceholder')"
+          class="w-full rounded-xl border border-slate-900/15 bg-white py-2 pr-9 pl-9 text-sm transition-shadow focus:border-[#d95d39] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/20"
+        />
+        @if (isSearchingStops()) {
+          <mat-icon
+            class="absolute top-1/2 right-3 h-[16px] w-[16px] -translate-y-1/2 animate-spin text-[16px] text-slate-400"
+          >
+            refresh
+          </mat-icon>
+        }
+      </div>
+
+      @if (stopSearchResults().length > 0) {
+        <div
+          class="absolute top-full right-0 left-0 z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-900/12 bg-white shadow-lg"
+        >
+          @for (result of stopSearchResults(); track result.displayName + result.lat + result.lng) {
+            <button
+              type="button"
+              (click)="addInitialStop(result)"
+              class="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#f3f0ea]"
+            >
+              <span class="truncate font-medium text-slate-800">
+                {{ result.displayName }}
+              </span>
+              <span class="shrink-0 font-mono text-[10.5px] text-slate-400">
+                {{ result.lat.toFixed(2) }}, {{ result.lng.toFixed(2) }}
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    @if (initialStops().length > 0) {
+      <div class="flex flex-wrap gap-2">
+        @for (stop of initialStops(); track stop.name + stop.lat + stop.lng; let idx = $index) {
+          <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-900/10 bg-white py-1 pr-1.5 pl-2 text-xs font-medium text-slate-800 shadow-sm">
+            <span
+              class="flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9.5px] font-semibold text-white"
+              [style.backgroundColor]="colorValue()"
+            >
+              {{ idx + 1 }}
+            </span>
+            <span class="max-w-[160px] truncate">{{ stop.name }}</span>
+            <button
+              type="button"
+              (click)="removeInitialStop(idx)"
+              class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-800"
+              [attr.aria-label]="i18n.t('tripModal.removeStopAria', {name: stop.name})"
+            >
+              <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>
+            </button>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="rounded-xl border border-dashed border-slate-900/12 bg-white/50 px-3 py-2.5 text-xs italic text-slate-500">
+        {{ i18n.t('tripModal.noStopsHint') }}
+      </p>
+    }
+
+    <!-- Auto-Generate Itinerary Days -->
+    @if (generatedDateRange().length > 0) {
+      <label class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-slate-900/10 bg-white/80 p-3.5 transition-colors hover:bg-white">
+        <div class="flex items-center gap-3">
+          <input
+            type="checkbox"
+            [checked]="autoGenerateDays()"
+            (change)="toggleAutoGenerateDays($event)"
+            class="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-[#d95d39]"
+          />
+          <div>
+            <p class="text-sm font-semibold text-slate-900">
+              {{
+                i18n.t('tripModal.createItineraryDays', {
+                  count: i18n.formatDaysCount(generatedDateRange().length),
+                })
+              }}
+            </p>
+            <p class="font-mono text-[10.5px] text-slate-500">
+              {{ startDateValue() }} → {{ endDateValue() }}
+            </p>
+          </div>
+        </div>
+        <mat-icon class="h-[18px] w-[18px] text-[18px] text-[#d95d39]">event_note</mat-icon>
+      </label>
+    }
+
+    <!-- Starter Packing List Preset -->
+    <div class="flex flex-col gap-2">
+      <span class="text-sm font-medium text-slate-700">
+        {{ i18n.t('tripModal.starterPackingLabel') }}
+      </span>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        @for (optId of packingPresetIds; track optId) {
+          <button
+            type="button"
+            (click)="packingPreset.set(optId)"
+            class="min-h-11 cursor-pointer rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all"
+            [class]="
+              packingPreset() === optId
+                ? 'border-slate-900 bg-slate-900 text-[#fcfbf8] shadow-sm'
+                : 'border-slate-900/10 bg-white/80 text-slate-600 hover:border-slate-900/20 hover:text-slate-900'
+            "
+          >
+            {{ i18n.getPackingPresetLabel(optId) }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+  </form>
+
+  <ng-container modalFooter>
+    @if (!tripId() && wizardStep() === 2) {
+      <button
+        type="button"
+        (click)="wizardStep.set(1)"
+        class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900 sm:min-h-10 sm:py-2"
+      >
+        {{ i18n.t('common.back') }}
+      </button>
+    } @else {
+      <button
+        type="button"
+        (click)="closeModal.emit()"
+        class="min-h-11 cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/6 hover:text-slate-900 sm:min-h-10 sm:py-2"
+      >
+        {{ i18n.t('common.cancel') }}
+      </button>
+    }
+
+    <div class="flex items-center gap-2">
+      @if (!tripId() && wizardStep() === 1) {
+        <button
+          type="button"
+          (click)="goToStep2()"
+          [disabled]="tripForm.invalid"
+          class="min-h-11 cursor-pointer rounded-full border border-slate-900/15 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:border-slate-900/30 hover:bg-[#f3f0ea] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:py-2"
+        >
+          {{ i18n.t('tripModal.nextRoute') }}
+        </button>
+      }
+      <button
+        type="submit"
+        form="trip-form"
+        [disabled]="tripForm.invalid"
+        class="min-h-11 cursor-pointer rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-[#fcfbf8] shadow-sm transition-colors hover:bg-[#d95d39] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:py-2"
+      >
+        {{ tripId() ? i18n.t('common.saveChanges') : i18n.t('tripModal.createTrip') }}
+      </button>
+    </div>
+  </ng-container>
+</app-modal-shell>

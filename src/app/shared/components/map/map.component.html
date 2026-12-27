@@ -1,0 +1,142 @@
+<div
+  class="relative h-full w-full overflow-hidden"
+  [class.tripocarto-map--dark]="isDarkBasemap()"
+>
+  <div #mapContainer class="h-full w-full"></div>
+
+  <!-- Bottom-Center Cartographic Telemetry Pill -->
+  <div
+    data-map-controls
+    class="hud-glass pointer-events-none fixed bottom-4 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-3 rounded-full px-3.5 py-1.5 text-[11px] text-slate-700 sm:flex"
+    aria-hidden="true"
+  >
+    @if (showCountryOverlay()) {
+      <span class="flex items-center gap-2.5 font-medium text-slate-700">
+        <span class="flex items-center gap-1">
+          <span class="h-2 w-2 rounded-full bg-teal-600"></span>
+          <span>{{ i18n.t('map.legendVisited', {count: visitedCountryCodes().length}) }}</span>
+        </span>
+        <span class="flex items-center gap-1">
+          <span class="h-2 w-2 rounded-full bg-[#d95d39]"></span>
+          <span>{{ i18n.t('map.legendPlanned', {count: plannedCountryCodes().length}) }}</span>
+        </span>
+      </span>
+      <span class="h-3.5 w-px bg-slate-900/15"></span>
+    }
+    @if (hintText()) {
+      <span class="flex items-center gap-1.5 font-medium text-slate-800">
+        <span class="material-icons text-[14px] leading-none text-[#d95d39]">
+          touch_app
+        </span>
+        <span>{{ hintText() }}</span>
+      </span>
+      <span class="h-3.5 w-px bg-slate-900/15"></span>
+    }
+    <span class="font-mono text-[10.5px] tracking-tight tabular-nums text-slate-600">
+      {{ telemetryLabel() }}
+    </span>
+  </div>
+
+  <!-- Unified Bottom-Right Glass Control Dock -->
+  <div
+    data-map-controls
+    class="pointer-events-auto fixed right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-2 sm:right-4 sm:bottom-8 sm:flex-row sm:items-center"
+  >
+    <!-- Mobile Compact Style Switcher -->
+    <div class="relative sm:hidden" data-style-menu>
+      @if (isStyleMenuOpen()) {
+        <div
+          class="hud-glass-elevated hud-enter absolute right-full bottom-0 mr-2 flex min-w-[132px] flex-col gap-0.5 rounded-2xl p-1.5"
+          role="group"
+          [attr.aria-label]="i18n.t('map.styleGroupAria')"
+        >
+          @for (option of basemapOptions; track option.id) {
+            <button
+              type="button"
+              (click)="setBasemap(option.id)"
+              class="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 text-left text-xs font-semibold transition-colors active:scale-95"
+              [class]="
+                basemapStyle() === option.id
+                  ? 'bg-slate-900 text-[#fcfbf8] shadow-sm'
+                  : 'text-slate-700 hover:bg-slate-900/5 hover:text-slate-950'
+              "
+            >
+              <span>{{ i18n.t(option.labelKey) }}</span>
+            </button>
+          }
+        </div>
+      }
+      <button
+        type="button"
+        (click)="isStyleMenuOpen.update(v => !v)"
+        class="hud-glass flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl text-slate-700 transition-colors hover:text-slate-950 active:scale-95"
+        [title]="i18n.t('map.styleGroupAria')"
+        [attr.aria-label]="i18n.t('map.styleGroupAria')"
+        [attr.aria-expanded]="isStyleMenuOpen()"
+      >
+        <span class="material-icons text-[20px] leading-none">layers</span>
+      </button>
+    </div>
+
+    <!-- Tablet/Desktop Horizontal Style Switcher Pill -->
+    <div
+      class="hud-glass hidden items-center gap-0.5 rounded-full p-1 sm:flex"
+      role="group"
+      [attr.aria-label]="i18n.t('map.styleGroupAria')"
+    >
+      @for (option of basemapOptions; track option.id) {
+        <button
+          type="button"
+          (click)="setBasemap(option.id)"
+          class="min-h-8 cursor-pointer rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-colors"
+          [class]="
+            basemapStyle() === option.id
+              ? 'bg-slate-900 text-[#fcfbf8] shadow-sm'
+              : 'text-slate-600 hover:bg-slate-900/5 hover:text-slate-900'
+          "
+        >
+          {{ i18n.t(option.labelKey) }}
+        </button>
+      }
+    </div>
+
+    <!-- Zoom & Reframe Glass Pill -->
+    <div
+      class="hud-glass flex flex-col items-center overflow-hidden rounded-2xl p-0.5"
+      role="group"
+      [attr.aria-label]="i18n.t('map.zoomGroupAria')"
+    >
+      <button
+        type="button"
+        (click)="zoomIn()"
+        class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950 active:scale-95 sm:h-9 sm:w-9"
+        [title]="i18n.t('map.zoomIn')"
+        [attr.aria-label]="i18n.t('map.zoomIn')"
+      >
+        <span class="material-icons text-[20px] leading-none sm:text-[17px]">add</span>
+      </button>
+      <div class="h-px w-5 bg-slate-900/10 sm:w-4"></div>
+      <button
+        type="button"
+        (click)="zoomOut()"
+        class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-slate-950 active:scale-95 sm:h-9 sm:w-9"
+        [title]="i18n.t('map.zoomOut')"
+        [attr.aria-label]="i18n.t('map.zoomOut')"
+      >
+        <span class="material-icons text-[20px] leading-none sm:text-[17px]">remove</span>
+      </button>
+      <div class="h-px w-5 bg-slate-900/10 sm:w-4"></div>
+      <button
+        type="button"
+        (click)="recenterView()"
+        class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-[#d95d39] active:scale-95 sm:h-9 sm:w-9"
+        [title]="i18n.t('map.fitAllRoutes')"
+        [attr.aria-label]="i18n.t('map.fitAllRoutes')"
+      >
+        <span class="material-icons text-[19px] leading-none sm:text-[16px]">
+          center_focus_strong
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
