@@ -353,7 +353,7 @@
                   (click)="stepInitialStopDays(idx, -1)"
                   [disabled]="stop.daysCount <= 1"
                   [attr.aria-label]="i18n.t('tripModal.decreaseStopDaysAria', {name: stop.name})"
-                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
+                  class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
                 >
                   −
                 </button>
@@ -365,7 +365,7 @@
                   (click)="stepInitialStopDays(idx, 1)"
                   [disabled]="stop.daysCount >= 31"
                   [attr.aria-label]="i18n.t('tripModal.increaseStopDaysAria', {name: stop.name})"
-                  class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
+                  class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-xs font-bold text-slate-600 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7"
                 >
                   +
                 </button>
@@ -373,7 +373,7 @@
               <button
                 type="button"
                 (click)="removeInitialStop(idx)"
-                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-800 sm:h-7 sm:w-7"
+                class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-900/8 hover:text-slate-800 sm:h-7 sm:w-7"
                 [attr.aria-label]="i18n.t('tripModal.removeStopAria', {name: stop.name})"
               >
                 <mat-icon class="h-[14px] w-[14px] text-[14px]">close</mat-icon>

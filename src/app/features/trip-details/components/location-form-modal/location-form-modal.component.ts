@@ -127,7 +127,7 @@ import {ModalShellComponent} from '../../../../shared/components/modal-shell/mod
                 type="button"
                 (click)="clearStay()"
                 [attr.aria-label]="i18n.t('stay.clearHotel')"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/8 hover:text-slate-800 sm:h-8 sm:w-8"
+                class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-900/8 hover:text-slate-800 sm:h-8 sm:w-8"
               >
                 <mat-icon class="h-[16px] w-[16px] text-[16px]">close</mat-icon>
               </button>
@@ -186,8 +186,8 @@ import {ModalShellComponent} from '../../../../shared/components/modal-shell/mod
             <span>{{ coordsSummary() || i18n.t('locationModal.coordsEmpty') }}</span>
           </div>
 
-          <details class="rounded-xl border border-slate-900/10 bg-[#f3f0ea]/45 px-3.5 py-2.5">
-            <summary class="flex min-h-8 cursor-pointer select-none items-center text-xs font-semibold text-slate-700 hover:text-slate-950">
+          <details class="rounded-xl border border-slate-900/10 bg-[#f3f0ea]/50 px-3.5 py-2.5">
+            <summary class="flex min-h-10 cursor-pointer select-none items-center text-xs font-semibold text-slate-700 hover:text-slate-950 sm:min-h-8">
               {{ i18n.t('locationModal.coordsAdvanced') }}
             </summary>
             <div class="mt-3 grid grid-cols-2 gap-3">
